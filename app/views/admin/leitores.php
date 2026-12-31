@@ -9,7 +9,7 @@
   <button type="submit" class="botao botao--contorno">Procurar</button>
 </form>
 
-<p class="apoio"><?= numero($total) ?> <?= $total === 1 ? 'leitor' : 'leitores' ?><?= $busca !== '' ? ' para “' . e($busca) . '”' : '' ?></p>
+<p class="apoio">Clique no nome para ver o comportamento de cada leitor. <?= numero($total) ?> <?= $total === 1 ? 'leitor' : 'leitores' ?><?= $busca !== '' ? ' para “' . e($busca) . '”' : '' ?></p>
 
 <?php if ($leitores): ?>
 <div class="caixa tabela-rolagem"><table class="tabela">
@@ -17,7 +17,7 @@
   <tbody>
   <?php foreach ($leitores as $l): ?>
     <tr>
-      <td><?= e($l['nome']) ?></td>
+      <td><a href="<?= e(url('admin/leitores/' . $l['id'])) ?>"><?= e($l['nome']) ?></a></td>
       <td><a href="https://wa.me/<?= e($l['whatsapp']) ?>" target="_blank" rel="noopener"><?= e(whatsapp_legivel($l['whatsapp'])) ?></a></td>
       <td><?= e($l['email'] ?? '') ?></td>
       <td><?= e($l['origem'] ?? '') ?></td>

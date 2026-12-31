@@ -167,6 +167,21 @@ const passo = (texto) => console.log('ok  ' + texto);
   assert.match(csv, /"Maria Aparecida";"\(19\) 99876-5432";https:\/\/wa\.me\/5519998765432;/);
   passo('leitor aparece no painel e na planilha');
 
+  // Comportamento de um leitor.
+  await p.goto(base + '/admin/leitores');
+  await p.getByRole('link', { name: 'Maria Aparecida' }).click();
+  await p.getByRole('heading', { name: 'Histórico de leitura' }).waitFor();
+  assert.equal(await p.locator('.historico li').count(), 3); // abriu três edições
+  await p.getByText('Celular, Android, Chrome').first().waitFor();
+  const primeira = p.locator('.historico li').last(); // a mais antiga: edição de 31/12, vinda do WhatsApp
+  assert.match(await primeira.locator('summary').textContent(), /Edição de 31 dez 2026[\s\S]*veio de “whatsapp”[\s\S]*em 2 de 4 páginas/);
+  await primeira.locator('summary').click();
+  assert.equal(await primeira.locator('tbody tr').count(), 2);
+  await p.getByRole('heading', { name: 'O que buscou no acervo' }).waitFor();
+  await p.getByRole('cell', { name: 'euclides cunha' }).waitFor();
+  await foto(p, '12-painel-leitor', { fullPage: true });
+  passo('página do leitor mostra horários, aparelho, origem, tempo por página e buscas');
+
   // Páginas do painel exigem login.
   const anonimo = await d.request.get(base + '/admin/leitores.csv', { maxRedirects: 0 });
   assert.equal(anonimo.status(), 302);

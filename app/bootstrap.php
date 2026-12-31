@@ -52,6 +52,7 @@ function despachar(): void
         ['POST', '#^/admin/edicoes/(\d+)/excluir$#', 'adm_edicao_excluir'],
         ['GET',  '#^/admin/leitores$#', 'adm_leitores'],
         ['GET',  '#^/admin/leitores\.csv$#', 'adm_leitores_csv'],
+        ['GET',  '#^/admin/leitores/(\d+)$#', 'adm_leitor'],
         ['POST', '#^/admin/leitores/(\d+)/excluir$#', 'adm_leitor_excluir'],
     ];
 

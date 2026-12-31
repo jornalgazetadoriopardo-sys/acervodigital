@@ -117,10 +117,10 @@ function pub_edicao(string $slug): void
         return;
     }
 
-    $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+    $ap = aparelho((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
     q(
-        'INSERT INTO sessoes_leitura (leitor_id, edicao_id, origem, celular, iniciada_em, ultima_atividade_em) VALUES (?, ?, ?, ?, ?, ?)',
-        [$leitor['id'] ?? null, $ed['id'], $origem ?? 'direto', (int) (bool) preg_match('/Mobi|Android|iPhone/i', $ua), agora(), agora()]
+        'INSERT INTO sessoes_leitura (leitor_id, edicao_id, origem, celular, dispositivo, sistema, navegador, iniciada_em, ultima_atividade_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [$leitor['id'] ?? null, $ed['id'], $origem ?? 'direto', (int) ($ap['dispositivo'] !== 'Computador'), $ap['dispositivo'], $ap['sistema'], $ap['navegador'], agora(), agora()]
     );
     $sessaoId = (int) db()->lastInsertId();
     if ($leitor) {

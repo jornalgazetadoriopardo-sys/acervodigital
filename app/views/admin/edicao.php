@@ -44,6 +44,28 @@
   <p class="apoio">Conta como leitor da página quem ficou pelo menos 3 segundos nela. O tempo só corre com a aba visível e o leitor ativo.</p>
 </section>
 
+<?php if ($quemLeu): ?>
+<section class="caixa">
+  <h2>Quem abriu esta edição</h2>
+  <div class="tabela-rolagem"><table class="tabela">
+    <thead><tr><th>Leitor</th><th>Abriu em</th><th>Aparelho</th><th>Veio de</th><th class="num">Páginas lidas</th><th class="num">Tempo</th></tr></thead>
+    <tbody>
+    <?php foreach ($quemLeu as $s): ?>
+      <tr>
+        <td><?php if ($s['leitor_id']): ?><a href="<?= e(url('admin/leitores/' . $s['leitor_id'])) ?>"><?= e($s['nome']) ?></a><?php else: ?>Sem cadastro<?php endif; ?></td>
+        <td><?= e(momento($s['iniciada_em'])) ?></td>
+        <td><?= e(aparelho_texto($s)) ?></td>
+        <td><?= e($s['origem'] ?? 'direto') ?></td>
+        <td class="num"><?= (int) $s['paginas_lidas'] ?> de <?= (int) $ed['paginas'] ?></td>
+        <td class="num"><?= e(duracao((int) $s['segundos'])) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <?php if (count($quemLeu) === 200): ?><p class="apoio">Mostrando as 200 aberturas mais recentes.</p><?php endif; ?>
+</section>
+<?php endif; ?>
+
 <?php if ($origens): ?>
 <section class="caixa">
   <h2>De onde vieram as aberturas</h2>

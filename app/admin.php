@@ -92,6 +92,7 @@ function adm_entrar_post(): void
         adm_entrar(['erro' => 'Usuário ou senha incorretos.']);
         return;
     }
+    atualizar_esquema(db());
     session_regenerate_id(true);
     $_SESSION['admin'] = ['id' => (int) $admin['id'], 'usuario' => $admin['usuario']];
     redirecionar(url('admin'));
@@ -144,8 +145,10 @@ function adm_painel(): void
     $origens = q('SELECT COALESCE(origem, "direto") AS origem, COUNT(*) AS total FROM sessoes_leitura WHERE iniciada_em > ? GROUP BY origem ORDER BY total DESC LIMIT 8', [$d30])->fetchAll();
     $buscas = q('SELECT termo, COUNT(*) AS total, MAX(resultados) AS resultados FROM buscas WHERE criado_em > ? GROUP BY termo ORDER BY total DESC, termo LIMIT 12', [$d30])->fetchAll();
     $novos = q('SELECT * FROM leitores ORDER BY criado_em DESC LIMIT 6')->fetchAll();
+    $horas = horas_de_abertura('s.iniciada_em > ?', [$d30]);
+    $aparelhos = q('SELECT COALESCE(dispositivo, IF(celular, "Celular", "Computador")) AS nome, COUNT(*) AS total FROM sessoes_leitura WHERE iniciada_em > ? GROUP BY nome ORDER BY total DESC', [$d30])->fetchAll();
 
-    adm_view('painel', compact('resumo', 'cadastros', 'maisLidas', 'origens', 'buscas', 'novos') + ['tituloPagina' => 'Painel', 'aba' => 'painel']);
+    adm_view('painel', compact('resumo', 'cadastros', 'maisLidas', 'origens', 'buscas', 'novos', 'horas', 'aparelhos') + ['tituloPagina' => 'Painel', 'aba' => 'painel']);
 }
 
 // ---------- Edições ----------
@@ -346,7 +349,15 @@ function adm_edicao(string $id): void
 
     $origens = q('SELECT COALESCE(origem, "direto") AS origem, COUNT(*) AS total FROM sessoes_leitura WHERE edicao_id = ? GROUP BY origem ORDER BY total DESC', [$ed['id']])->fetchAll();
 
-    adm_view('edicao', compact('ed', 'resumo', 'paginas', 'maior', 'origens') + [
+    $quemLeu = q(
+        'SELECT s.*, l.nome, (SELECT COALESCE(SUM(segundos),0) FROM leituras_pagina WHERE sessao_id = s.id) AS segundos,
+                (SELECT COUNT(*) FROM leituras_pagina WHERE sessao_id = s.id AND segundos >= 3) AS paginas_lidas
+         FROM sessoes_leitura s LEFT JOIN leitores l ON l.id = s.leitor_id
+         WHERE s.edicao_id = ? ORDER BY s.iniciada_em DESC LIMIT 200',
+        [$ed['id']]
+    )->fetchAll();
+
+    adm_view('edicao', compact('ed', 'resumo', 'paginas', 'maior', 'origens', 'quemLeu') + [
         'tituloPagina' => 'Edição de ' . data_curta($ed['data_publicacao']),
         'aba' => 'edicoes',
         'mensagem' => mensagem(),
@@ -440,6 +451,60 @@ function adm_leitores_csv(): void
         ], ';', '"', '');
     }
     exit;
+}
+
+/** Aberturas por hora do dia (0 a 23). */
+function horas_de_abertura(string $onde, array $params): array
+{
+    $porHora = q("SELECT HOUR(s.iniciada_em) AS h, COUNT(*) AS total FROM sessoes_leitura s WHERE $onde GROUP BY h", $params)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $horas = [];
+    for ($h = 0; $h < 24; $h++) {
+        $horas[$h] = (int) ($porHora[$h] ?? 0);
+    }
+    return $horas;
+}
+
+/** Comportamento de um leitor: quando abre, quanto volta, o que lê e em qual aparelho. */
+function adm_leitor(string $id): void
+{
+    exigir_admin();
+    $leitor = linha('SELECT * FROM leitores WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+
+    $resumo = linha(
+        'SELECT COUNT(*) AS aberturas, COUNT(DISTINCT edicao_id) AS edicoes, COUNT(DISTINCT DATE(iniciada_em)) AS dias,
+                MIN(iniciada_em) AS primeira, MAX(iniciada_em) AS ultima
+         FROM sessoes_leitura WHERE leitor_id = ?',
+        [$leitor['id']]
+    );
+    $resumo['segundos'] = (int) valor('SELECT COALESCE(SUM(lp.segundos),0) FROM leituras_pagina lp JOIN sessoes_leitura s ON s.id = lp.sessao_id WHERE s.leitor_id = ?', [$leitor['id']]);
+
+    $sessoes = q(
+        'SELECT s.*, e.slug, e.data_publicacao, e.paginas FROM sessoes_leitura s JOIN edicoes e ON e.id = s.edicao_id
+         WHERE s.leitor_id = ? ORDER BY s.iniciada_em DESC LIMIT 100',
+        [$leitor['id']]
+    )->fetchAll();
+    $porSessao = [];
+    if ($sessoes) {
+        $ids = implode(',', array_map(fn($s) => (int) $s['id'], $sessoes));
+        foreach (q("SELECT sessao_id, pagina, segundos FROM leituras_pagina WHERE sessao_id IN ($ids) ORDER BY pagina") as $lp) {
+            $porSessao[$lp['sessao_id']][(int) $lp['pagina']] = (int) $lp['segundos'];
+        }
+    }
+    foreach ($sessoes as &$s) {
+        $s['paginas_tempo'] = $porSessao[$s['id']] ?? [];
+        $s['segundos'] = array_sum($s['paginas_tempo']);
+    }
+    unset($s);
+
+    $aparelhos = q(
+        'SELECT COALESCE(dispositivo, IF(celular, "Celular", "Computador")) AS dispositivo, sistema, navegador, celular, COUNT(*) AS total
+         FROM sessoes_leitura WHERE leitor_id = ? GROUP BY dispositivo, sistema, navegador, celular ORDER BY total DESC',
+        [$leitor['id']]
+    )->fetchAll();
+    $buscas = q('SELECT termo, resultados, criado_em FROM buscas WHERE leitor_id = ? ORDER BY criado_em DESC LIMIT 30', [$leitor['id']])->fetchAll();
+    $horas = horas_de_abertura('s.leitor_id = ?', [$leitor['id']]);
+
+    adm_view('leitor', compact('leitor', 'resumo', 'sessoes', 'aparelhos', 'buscas', 'horas') + ['tituloPagina' => $leitor['nome'], 'aba' => 'leitores']);
 }
 
 /** Exclusão a pedido do leitor (direito previsto na LGPD). Apaga também o histórico de leitura. */

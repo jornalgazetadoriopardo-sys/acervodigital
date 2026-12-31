@@ -317,3 +317,49 @@ function origem_limpa(?string $o): ?string
     $o = strtolower(trim((string) $o));
     return preg_match('/^[a-z0-9_-]{1,40}$/', $o) ? $o : null;
 }
+
+/** Tipo de aparelho, sistema e navegador a partir do "User-Agent". */
+function aparelho(string $ua): array
+{
+    $dispositivo = match (true) {
+        (bool) preg_match('/iPad|Tablet|Android(?!.*Mobi)/i', $ua) => 'Tablet',
+        (bool) preg_match('/Mobi|iPhone|Android/i', $ua) => 'Celular',
+        default => 'Computador',
+    };
+    $sistema = match (true) {
+        str_contains($ua, 'Android') => 'Android',
+        (bool) preg_match('/iPhone|iPad|iPod/', $ua) => 'iOS',
+        str_contains($ua, 'Windows') => 'Windows',
+        str_contains($ua, 'CrOS') => 'ChromeOS',
+        str_contains($ua, 'Mac OS X') => 'macOS',
+        str_contains($ua, 'Linux') => 'Linux',
+        default => null,
+    };
+    $navegador = match (true) {
+        str_contains($ua, 'WhatsApp') => 'WhatsApp',
+        (bool) preg_match('/FBAN|FBAV/', $ua) => 'Facebook',
+        str_contains($ua, 'Instagram') => 'Instagram',
+        str_contains($ua, 'Edg') => 'Edge',
+        (bool) preg_match('/OPR|Opera/', $ua) => 'Opera',
+        str_contains($ua, 'SamsungBrowser') => 'Samsung Internet',
+        (bool) preg_match('/Firefox|FxiOS/', $ua) => 'Firefox',
+        (bool) preg_match('/Chrome|CriOS/', $ua) => 'Chrome',
+        str_contains($ua, 'Safari') => 'Safari',
+        default => null,
+    };
+    return ['dispositivo' => $dispositivo, 'sistema' => $sistema, 'navegador' => $navegador];
+}
+
+/** "Celular, Android, Chrome" para uma linha de sessoes_leitura (inclusive as antigas, sem detalhe). */
+function aparelho_texto(array $sessao): string
+{
+    $partes = array_filter([$sessao['dispositivo'] ?? ($sessao['celular'] ? 'Celular' : 'Computador'), $sessao['sistema'] ?? null, $sessao['navegador'] ?? null]);
+    return implode(', ', $partes);
+}
+
+/** "31/12/2026, quinta, 19:45" */
+function momento(string $dataHora): string
+{
+    $t = strtotime($dataHora);
+    return date('d/m/Y', $t) . ', ' . explode('-', DIAS_SEMANA[(int) date('w', $t)])[0] . ', ' . date('H:i', $t);
+}

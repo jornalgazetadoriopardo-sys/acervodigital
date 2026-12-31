@@ -14,6 +14,7 @@ pessoas leem, quem são, nem quais páginas prendem a atenção. As edições an
 | Saber quem lê | Antes de abrir uma edição o leitor informa nome e WhatsApp (e-mail opcional) e autoriza o uso dos dados. É pedido uma vez por aparelho. |
 | Captar contatos | Lista de leitores no painel, com link direto para a conversa e planilha CSV para baixar. |
 | Tempo de leitura por página | O leitor de PDF conta os segundos em cada página (só com a aba visível e o leitor ativo) e o painel mostra o total, a média e o número de leitores por página. |
+| Comportamento de cada leitor | Página por leitor no painel: dia e horário de cada abertura, quantos dias voltou, aparelho, sistema e navegador, origem do acesso, tempo por página em cada abertura e o que buscou. |
 | Acervo desde 2017 | Envio de vários PDFs de uma vez; a data é lida do nome do arquivo. Navegação por ano, mês e data. |
 | Pesquisa nas matérias | O texto de cada página é indexado. A busca ignora acentos, aceita frase exata entre aspas, filtra por ano e período e abre a edição já na página encontrada. |
 | Vitrine bonita e simples | Página inicial com a edição do dia em destaque, edições anteriores e o acervo por ano. Feita primeiro para celular. |

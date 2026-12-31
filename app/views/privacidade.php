@@ -5,7 +5,8 @@
   <h2>O que guardamos</h2>
   <ul>
     <li>Nome, WhatsApp e, se você informar, e-mail.</li>
-    <li>Quais edições você abriu e quanto tempo ficou em cada página.</li>
+    <li>Quais edições você abriu, em que dia e horário, e quanto tempo ficou em cada página.</li>
+    <li>O tipo de aparelho, sistema e navegador usados na leitura.</li>
     <li>As palavras que você pesquisou no acervo.</li>
   </ul>
   <h2>Para que usamos</h2>

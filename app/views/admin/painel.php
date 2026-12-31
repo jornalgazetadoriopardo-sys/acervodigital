@@ -69,12 +69,27 @@
   </section>
 </div>
 
+<div class="duas-colunas">
+  <section class="caixa">
+    <h2>Em que horário as edições são abertas, 30 dias</h2>
+    <?php require __DIR__ . '/_horas.php'; ?>
+  </section>
+  <section class="caixa">
+    <h2>Aparelhos, 30 dias</h2>
+    <?php if (!$aparelhos): ?><p class="apoio">Sem dados ainda.</p><?php else: ?>
+    <table class="tabela"><tbody>
+      <?php foreach ($aparelhos as $a): ?><tr><td><?= e($a['nome']) ?></td><td class="num"><?= numero($a['total']) ?></td></tr><?php endforeach; ?>
+    </tbody></table>
+    <?php endif; ?>
+  </section>
+</div>
+
 <section class="caixa">
   <h2>Cadastros mais recentes</h2>
   <?php if (!$novos): ?><p class="apoio">Ninguém se cadastrou ainda.</p><?php else: ?>
   <table class="tabela"><tbody>
     <?php foreach ($novos as $l): ?>
-      <tr><td><?= e($l['nome']) ?></td><td><?= e(whatsapp_legivel($l['whatsapp'])) ?></td><td class="num"><?= e(date('d/m H:i', strtotime($l['criado_em']))) ?></td></tr>
+      <tr><td><a href="<?= e(url('admin/leitores/' . $l['id'])) ?>"><?= e($l['nome']) ?></a></td><td><?= e(whatsapp_legivel($l['whatsapp'])) ?></td><td class="num"><?= e(date('d/m H:i', strtotime($l['criado_em']))) ?></td></tr>
     <?php endforeach; ?>
   </tbody></table>
   <p><a href="<?= e(url('admin/leitores')) ?>">Ver todos os leitores</a></p>

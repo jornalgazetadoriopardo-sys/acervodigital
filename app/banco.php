@@ -57,3 +57,23 @@ function instalar_esquema(PDO $pdo): void
         $pdo->exec($comando);
     }
 }
+
+/** Acrescenta colunas criadas em versões mais novas a um banco já instalado. */
+function atualizar_esquema(PDO $pdo): void
+{
+    $novas = [
+        'sessoes_leitura' => [
+            'dispositivo' => 'VARCHAR(20) NULL AFTER celular',
+            'sistema' => 'VARCHAR(20) NULL AFTER dispositivo',
+            'navegador' => 'VARCHAR(30) NULL AFTER sistema',
+        ],
+    ];
+    foreach ($novas as $tabela => $colunas) {
+        $existentes = $pdo->query("SHOW COLUMNS FROM $tabela")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($colunas as $nome => $definicao) {
+            if (!in_array($nome, $existentes, true)) {
+                $pdo->exec("ALTER TABLE $tabela ADD COLUMN $nome $definicao");
+            }
+        }
+    }
+}

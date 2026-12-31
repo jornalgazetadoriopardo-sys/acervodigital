@@ -35,6 +35,7 @@ function instalador(string $metodo): void
             try {
                 $pdo = conectar($v);
                 instalar_esquema($pdo);
+                atualizar_esquema($pdo);
                 if (!$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn()) {
                     $pdo->prepare('INSERT INTO admins (usuario, senha_hash, criado_em) VALUES (?, ?, ?)')
                         ->execute([$v['admin'], password_hash($senhaAdmin, PASSWORD_DEFAULT), agora()]);

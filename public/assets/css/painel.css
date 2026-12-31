@@ -90,3 +90,23 @@ code { background: var(--papel); padding: 0.1em 0.35em; border-radius: 3px; font
 .fila__situacao[data-estado="erro"] { color: var(--erro); font-weight: 600; }
 .fila__situacao[data-estado="alerta"] { font-weight: 600; }
 .fila__situacao[data-estado="ok"] a::before { content: "✓ "; }
+
+/* Comportamento de um leitor */
+.contato { display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; color: var(--apoio); margin-bottom: 1.4rem; }
+.contato a { font-weight: 700; }
+.numeros dd.numeros__texto { font-size: 1.15rem; letter-spacing: 0; line-height: 1.3; margin-top: 0.5rem; }
+.colunas--horas { height: 6rem; }
+.historico { list-style: none; margin: 0; padding: 0; }
+.historico li { border-bottom: 1px solid var(--linha); }
+.historico li:last-child { border-bottom: 0; }
+.historico summary { display: grid; grid-template-columns: 13rem 11rem 1fr auto; gap: 0.2rem 1.2rem; padding: 0.8rem 0; cursor: pointer; align-items: baseline; }
+.historico summary:hover .historico__quando { text-decoration: underline; }
+.historico__quando { font-weight: 700; font-variant-numeric: tabular-nums; }
+.historico__meta { color: var(--apoio); font-size: 0.93rem; }
+.historico__tempo { font-variant-numeric: tabular-nums; text-align: right; }
+.historico details[open] { padding-bottom: 1rem; }
+.historico details .tabela { max-width: 34rem; margin: 0 0 0.8rem 1rem; }
+@media (max-width: 52rem) {
+  .historico summary { grid-template-columns: 1fr; }
+  .historico__tempo { text-align: left; }
+}
