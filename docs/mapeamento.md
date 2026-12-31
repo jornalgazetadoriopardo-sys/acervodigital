@@ -43,7 +43,7 @@ pessoas leem, quem são, nem quais páginas prendem a atenção. As edições an
 - **O PDF vai ao servidor em pedaços de 1 MB**, para não esbarrar no limite de upload da hospedagem.
 - **PDFs digitalizados como imagem** entram no acervo, mas não aparecem na busca (o painel avisa). Torná-los pesquisáveis exige OCR, que fica para uma próxima etapa.
 - **Tempo "por página", não "por matéria".** O PDF não informa onde começa e termina cada matéria. O painel mostra o começo do texto de cada página para ajudar a identificar.
-- **Cores e nome** estão no topo de `public/assets/css/acervo.css` e no `config.php`. O verde e o amarelo foram escolha minha, não a identidade oficial do jornal.
+- **Cores e nome** estão no topo de `public/assets/css/acervo.css` e no `config.php`. Usa o azul-marinho e o logotipo da Gazeta (`public/assets/img/logo.png`); o amarelo de destaque é um acréscimo.
 
 ## LGPD
 

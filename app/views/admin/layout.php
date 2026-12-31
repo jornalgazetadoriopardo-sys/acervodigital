@@ -1,4 +1,4 @@
-<?php sessao_admin(); $logado = !empty($_SESSION['admin']); ?>
+<?php sessao_admin(); $logado = !empty($_SESSION['admin']); $nomeSite = config() ? config('nome_site') : 'Acervo digital'; ?>
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -13,7 +13,11 @@
 <header class="painel__topo">
   <div class="miolo painel__linha">
     <a class="marca" href="<?= e(url($logado ? 'admin' : '/')) ?>">
-      <span class="marca__nome"><?= e(config() ? config('nome_site') : 'Acervo digital') ?></span>
+      <?php if (is_file(RAIZ . '/public/assets/img/logo.png')): ?>
+        <img class="marca__logo" src="<?= e(asset('img/logo.png')) ?>" alt="<?= e($nomeSite) ?>" width="285" height="40">
+      <?php else: ?>
+        <span class="marca__nome"><?= e($nomeSite) ?></span>
+      <?php endif; ?>
       <span class="marca__sub">Painel do acervo</span>
     </a>
     <?php if ($logado): ?>

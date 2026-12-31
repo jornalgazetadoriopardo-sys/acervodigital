@@ -26,7 +26,11 @@ $descricao = $descricao ?? 'Leia as edições da ' . $nomeSite . ' e pesquise ma
 <header class="topo">
   <div class="miolo topo__linha">
     <a class="marca" href="<?= e(url('/')) ?>">
-      <span class="marca__nome"><?= e($nomeSite) ?></span>
+      <?php if (is_file(RAIZ . '/public/assets/img/logo.png')): ?>
+        <img class="marca__logo" src="<?= e(asset('img/logo.png')) ?>" alt="<?= e($nomeSite) ?>" width="285" height="40">
+      <?php else: ?>
+        <span class="marca__nome"><?= e($nomeSite) ?></span>
+      <?php endif; ?>
       <span class="marca__sub">Acervo digital</span>
     </a>
     <form class="topo__busca" action="<?= e(url('busca')) ?>" method="get" role="search">
