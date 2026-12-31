@@ -1,0 +1,177 @@
+// Teste de ponta a ponta: instala, envia edições, cadastra um leitor, lê, busca e confere os números.
+// Uso: node tests/e2e.js <url-base> <pasta-com-pdfs> <pasta-para-capturas>
+// Requer um banco vazio (acervo_teste / acervo / senha-de-teste) e nenhum config.php na raiz.
+const { chromium, devices } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const [base, pastaPdfs, pastaCapturas] = process.argv.slice(2);
+const foto = (pagina, nome, opcoes = {}) => pagina.screenshot({ path: path.join(pastaCapturas, nome + '.png'), ...opcoes });
+const passo = (texto) => console.log('ok  ' + texto);
+
+(async () => {
+  const navegador = await chromium.launch();
+  const admin = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+  const p = await admin.newPage();
+  p.on('pageerror', (e) => { throw e; });
+
+  // --- Instalação ---
+  await p.goto(base + '/');
+  await p.getByRole('heading', { name: 'Instalar o acervo digital' }).waitFor();
+  await p.getByLabel('Nome do banco').fill('acervo_teste');
+  await p.getByLabel('Usuário do banco').fill('acervo');
+  await p.getByLabel('Senha do banco').fill('senha-de-teste');
+  await p.getByLabel('Usuário', { exact: true }).fill('redacao');
+  await p.getByLabel(/^Senha pelo menos/).fill('uma-senha-bem-longa');
+  await p.getByLabel(/Contato para pedidos/).fill('redacao@exemplo.com.br');
+  await foto(p, '01-instalar', { fullPage: true });
+  await p.getByRole('button', { name: 'Instalar' }).click();
+  await p.getByRole('heading', { name: 'Entrar no painel' }).waitFor();
+  passo('instalação cria o banco e leva ao login');
+
+  // --- Login ---
+  await p.getByLabel('Usuário').fill('redacao');
+  await p.getByLabel('Senha').fill('senha-errada');
+  await p.getByRole('button', { name: 'Entrar' }).click();
+  await p.getByText('Usuário ou senha incorretos.').waitFor();
+  await p.getByLabel('Usuário').fill('redacao');
+  await p.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await p.getByRole('button', { name: 'Entrar' }).click();
+  await p.getByRole('heading', { name: 'Resumo' }).waitFor();
+  passo('login recusa senha errada e aceita a certa');
+
+  // --- Envio em lote ---
+  await p.goto(base + '/admin/edicoes/enviar');
+  const arquivos = fs.readdirSync(pastaPdfs).filter((f) => f.endsWith('.pdf')).map((f) => path.join(pastaPdfs, f));
+  await p.locator('#arquivos').setInputFiles(arquivos);
+  await p.getByText('1 sem data (preencha para publicar)').waitFor();
+  assert.equal(await p.getByLabel('Data de gazeta 2026-12-31.pdf').inputValue(), '2026-12-31');
+  assert.equal(await p.getByLabel('Data de Gazeta_24-12-2026_ed1502.pdf').inputValue(), '2026-12-24');
+  assert.equal(await p.getByLabel('Número de Gazeta_24-12-2026_ed1502.pdf').inputValue(), '1502');
+  assert.equal(await p.getByLabel('Data de 17122026.pdf').inputValue(), '2026-12-17');
+  assert.equal(await p.getByLabel('Data de 2019-03-15.pdf').inputValue(), '2019-03-15');
+  await p.getByLabel('Chamada de capa de gazeta 2026-12-31.pdf').fill('Réveillon na praça reúne milhares de rio-pardenses');
+  await foto(p, '02-enviar', { fullPage: true });
+  await p.getByRole('button', { name: 'Publicar todas' }).click();
+  await p.getByText('4 publicados').waitFor({ timeout: 60000 });
+  assert.equal(await p.locator('.fila__situacao a', { hasText: /^Publicada$/ }).count(), 4);
+  passo('envio em lote lê datas do nome do arquivo e publica 4 edições; a sem data fica de fora');
+
+  // Reenvio da mesma data é recusado.
+  await p.goto(base + '/admin/edicoes/enviar');
+  await p.locator('#arquivos').setInputFiles(arquivos.filter((a) => a.includes('2019-03-15')));
+  await p.getByRole('button', { name: 'Publicar todas' }).click();
+  await p.getByText('Já existe uma edição com esta data.').waitFor({ timeout: 30000 });
+  passo('data repetida é recusada');
+
+  // --- Site público, no celular ---
+  const celular = await navegador.newContext({ ...devices['Pixel 7'] });
+  const c = await celular.newPage();
+  c.on('pageerror', (e) => { throw e; });
+  await c.goto(base + '/');
+  await c.getByRole('heading', { name: 'Quinta-feira, 31 de dezembro de 2026' }).waitFor();
+  await c.waitForLoadState('networkidle');
+  await foto(c, '03-inicio-celular', { fullPage: true });
+
+  // Link do WhatsApp cai no cadastro.
+  await c.goto(base + '/edicao/2026-12-31?o=whatsapp');
+  await c.getByRole('heading', { name: 'Diga quem é você e leia a edição completa' }).waitFor();
+  assert.match(await c.locator('meta[property="og:image"]').getAttribute('content'), /\/capa\/2026-12-31\.jpg$/);
+  const semCadastro = await c.request.get(base + '/edicao/2026-12-31/pdf');
+  assert.equal(semCadastro.status(), 403);
+  await c.getByRole('button', { name: 'Ler a edição' }).click();
+  await c.getByText('Escreva seu nome.').waitFor();
+  await c.getByText('Marque a caixa para autorizar').waitFor();
+  await foto(c, '04-cadastro-celular', { fullPage: true });
+  await c.getByLabel('Nome').fill('Maria Aparecida');
+  await c.getByLabel('WhatsApp com DDD').fill('(19) 99876-5432');
+  await c.getByRole('checkbox').check();
+  await c.getByRole('button', { name: 'Ler a edição' }).click();
+  passo('sem cadastro o PDF é negado; o formulário aponta os campos que faltam');
+
+  // --- Leitor ---
+  await c.locator('.folha--pronta').first().waitFor({ timeout: 30000 });
+  assert.equal(await c.locator('.folha').count(), 4);
+  await c.waitForTimeout(3500); // lê a página 1
+  await foto(c, '05-leitor-celular');
+  await c.locator('#ir-pagina').selectOption('3');
+  await c.locator('.folha[data-n="3"].folha--pronta').waitFor();
+  await c.mouse.wheel(0, 30);
+  await c.waitForTimeout(4500); // lê a página 3
+  // Sair da página dispara o envio do tempo lido.
+  await c.goto(base + '/busca?q=cebola');
+  passo('leitor desenha as páginas e pula para a página escolhida');
+
+  // --- Busca ---
+  await c.getByText('páginas encontradas para “cebola”').waitFor();
+  const marcados = await c.locator('.resultado mark').allTextContents();
+  assert.ok(marcados.length >= 2 && marcados.every((m) => m.toLowerCase() === 'cebola'));
+  await foto(c, '06-busca-celular', { fullPage: true });
+  await c.goto(base + '/busca?q=' + encodeURIComponent('euclides cunha'));
+  await c.getByText('1 página encontrada').waitFor();
+  await c.goto(base + '/busca?q=' + encodeURIComponent('reveillon')); // sem acento acha "Réveillon"
+  assert.ok((await c.locator('.resultado').count()) >= 1);
+  assert.equal((await c.locator('.resultado mark').first().textContent()).toLowerCase(), 'réveillon');
+  await c.goto(base + '/busca?q=' + encodeURIComponent('"festa de agosto"'));
+  await c.getByText('1 página encontrada').waitFor();
+  await c.getByRole('link', { name: /17 de dezembro de 2026, página 2/ }).click();
+  await c.getByText('Sua busca por “"festa de agosto"” aparece nesta página.').waitFor();
+  await c.locator('.folha[data-n="2"].folha--pronta').waitFor();
+  assert.equal(await c.locator('#ir-pagina').inputValue(), '2');
+  await c.goto(base + '/busca?q=cebola&ano=2019');
+  await c.getByText('1 página encontrada').waitFor();
+  await c.goto(base + '/busca?q=xyzinexistente');
+  await c.getByText('Nada encontrado para “xyzinexistente”.').waitFor();
+  passo('busca acha palavras, ignora acentos, aceita frase exata, filtra por ano e abre na página certa');
+
+  // --- Navegação por ano e por data ---
+  await c.goto(base + '/acervo/2026');
+  assert.equal(await c.locator('.edicao').count(), 3);
+  await c.goto(base + '/ir?data=2019-03-15');
+  await c.locator('.folha--pronta').first().waitFor({ timeout: 30000 });
+  await c.goto(base + '/ir?data=2019-03-20');
+  await c.getByText('Não há edição em 20 de março de 2019.').waitFor();
+  passo('acervo por ano e atalho por data');
+
+  // --- Painel: números ---
+  const d = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+  const site = await d.newPage();
+  await site.goto(base + '/');
+  await site.waitForLoadState('networkidle');
+  await foto(site, '07-inicio-computador', { fullPage: true });
+  await site.goto(base + '/acervo/2026');
+  await foto(site, '08-ano-computador', { fullPage: true });
+
+  await p.goto(base + '/admin');
+  await foto(p, '09-painel', { fullPage: true });
+  await p.goto(base + '/admin/edicoes');
+  await p.getByRole('link', { name: '31 dez 2026' }).click();
+  await p.getByRole('heading', { name: 'Tempo de leitura por página' }).waitFor();
+  const linha = (n) => p.locator('.paginas-lidas tbody tr').nth(n - 1);
+  const segundos = async (n) => parseInt((await linha(n).locator('.paginas-lidas__barra > span:last-child').textContent()), 10);
+  const s1 = await segundos(1);
+  const s3 = await segundos(3);
+  assert.ok(s1 >= 2 && s1 <= 6, `página 1: ${s1}s`);
+  assert.ok(s3 >= 3 && s3 <= 7, `página 3: ${s3}s`);
+  assert.equal(await segundos(4), 0);
+  assert.match(await p.locator('#link-whats').inputValue(), /\/edicao\/2026-12-31\?o=whatsapp$/);
+  await foto(p, '10-painel-edicao', { fullPage: true });
+  passo(`tempo por página registrado (página 1: ${s1}s, página 3: ${s3}s, página 4: 0s)`);
+
+  await p.goto(base + '/admin/leitores');
+  await p.getByText('Maria Aparecida').waitFor();
+  await p.getByText('(19) 99876-5432').waitFor();
+  await foto(p, '11-painel-leitores', { fullPage: true });
+  const csv = await (await p.request.get(base + '/admin/leitores.csv')).text();
+  assert.match(csv, /"Maria Aparecida";"\(19\) 99876-5432";https:\/\/wa\.me\/5519998765432;/);
+  passo('leitor aparece no painel e na planilha');
+
+  // Páginas do painel exigem login.
+  const anonimo = await d.request.get(base + '/admin/leitores.csv', { maxRedirects: 0 });
+  assert.equal(anonimo.status(), 302);
+  passo('painel fechado para quem não entrou');
+
+  await navegador.close();
+  console.log('\nTudo certo.');
+})().catch((erro) => { console.error(erro); process.exit(1); });

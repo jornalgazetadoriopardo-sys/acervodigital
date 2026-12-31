@@ -1,0 +1,455 @@
+<?php
+declare(strict_types=1);
+
+// ---------- Sessão e proteção ----------
+
+function sessao_admin(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    session_name('acervo_admin');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => caminho_base() === '' ? '/' : caminho_base() . '/',
+        'secure' => https(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+function csrf(): string
+{
+    sessao_admin();
+    return $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
+}
+
+function conferir_csrf(): void
+{
+    $enviado = $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF'] ?? '';
+    if (!is_string($enviado) || !hash_equals(csrf(), $enviado)) {
+        http_response_code(403);
+        exit('Sessão expirada. Volte e tente de novo.');
+    }
+}
+
+function exigir_admin(bool $json = false): array
+{
+    sessao_admin();
+    if (empty($_SESSION['admin'])) {
+        if ($json) {
+            json_resposta(['erro' => 'Sua sessão terminou. Entre de novo.'], 401);
+        }
+        redirecionar(url('admin/entrar'));
+    }
+    return $_SESSION['admin'];
+}
+
+function adm_view(string $nome, array $dados = []): void
+{
+    view('admin/' . $nome, $dados + ['csrf' => csrf()], 'admin/layout');
+}
+
+function mensagem(?string $texto = null): ?string
+{
+    sessao_admin();
+    if ($texto !== null) {
+        $_SESSION['mensagem'] = $texto;
+        return null;
+    }
+    $m = $_SESSION['mensagem'] ?? null;
+    unset($_SESSION['mensagem']);
+    return $m;
+}
+
+// ---------- Entrar / sair ----------
+
+function adm_entrar(array $erro = []): void
+{
+    sessao_admin();
+    if (!empty($_SESSION['admin'])) {
+        redirecionar(url('admin'));
+    }
+    view('admin/entrar', ['erro' => $erro['erro'] ?? null, 'csrf' => csrf(), 'tituloPagina' => 'Entrar'], 'admin/layout');
+}
+
+function adm_entrar_post(): void
+{
+    conferir_csrf();
+    $ip = ip_cliente();
+    $limite = date('Y-m-d H:i:s', time() - 900);
+    q('DELETE FROM login_tentativas WHERE criado_em < ?', [date('Y-m-d H:i:s', time() - 86400)]);
+    if ((int) valor('SELECT COUNT(*) FROM login_tentativas WHERE ip = ? AND criado_em > ?', [$ip, $limite]) >= 8) {
+        http_response_code(429);
+        adm_entrar(['erro' => 'Muitas tentativas. Aguarde 15 minutos e tente de novo.']);
+        return;
+    }
+    $admin = linha('SELECT * FROM admins WHERE usuario = ?', [trim((string) ($_POST['usuario'] ?? ''))]);
+    if (!$admin || !password_verify((string) ($_POST['senha'] ?? ''), $admin['senha_hash'])) {
+        q('INSERT INTO login_tentativas (ip, criado_em) VALUES (?, ?)', [$ip, agora()]);
+        http_response_code(401);
+        adm_entrar(['erro' => 'Usuário ou senha incorretos.']);
+        return;
+    }
+    session_regenerate_id(true);
+    $_SESSION['admin'] = ['id' => (int) $admin['id'], 'usuario' => $admin['usuario']];
+    redirecionar(url('admin'));
+}
+
+function adm_sair(): void
+{
+    conferir_csrf();
+    $_SESSION = [];
+    session_destroy();
+    redirecionar(url('admin/entrar'));
+}
+
+// ---------- Painel ----------
+
+function adm_painel(): void
+{
+    exigir_admin();
+    $d30 = date('Y-m-d H:i:s', time() - 30 * 86400);
+    $d7 = date('Y-m-d H:i:s', time() - 7 * 86400);
+
+    $resumo = [
+        'leitores' => (int) valor('SELECT COUNT(*) FROM leitores'),
+        'leitores7' => (int) valor('SELECT COUNT(*) FROM leitores WHERE criado_em > ?', [$d7]),
+        'aberturas30' => (int) valor('SELECT COUNT(*) FROM sessoes_leitura WHERE iniciada_em > ?', [$d30]),
+        'tempo30' => (int) valor('SELECT COALESCE(SUM(lp.segundos),0) FROM leituras_pagina lp JOIN sessoes_leitura s ON s.id = lp.sessao_id WHERE s.iniciada_em > ?', [$d30]),
+        'edicoes' => (int) valor('SELECT COUNT(*) FROM edicoes'),
+    ];
+
+    $porDia = q('SELECT DATE(criado_em) AS dia, COUNT(*) AS total FROM leitores WHERE criado_em > ? GROUP BY dia', [$d30])->fetchAll(PDO::FETCH_KEY_PAIR);
+    $cadastros = [];
+    for ($i = 29; $i >= 0; $i--) {
+        $dia = date('Y-m-d', time() - $i * 86400);
+        $cadastros[$dia] = (int) ($porDia[$dia] ?? 0);
+    }
+
+    $maisLidas = q(
+        'SELECT e.id, e.slug, e.data_publicacao, e.numero,
+                COUNT(DISTINCT s.id) AS aberturas,
+                COUNT(DISTINCT s.leitor_id) AS leitores,
+                COALESCE(SUM(lp.segundos),0) AS segundos
+         FROM sessoes_leitura s
+         JOIN edicoes e ON e.id = s.edicao_id
+         LEFT JOIN leituras_pagina lp ON lp.sessao_id = s.id
+         WHERE s.iniciada_em > ?
+         GROUP BY e.id ORDER BY leitores DESC, segundos DESC LIMIT 10',
+        [$d30]
+    )->fetchAll();
+
+    $origens = q('SELECT COALESCE(origem, "direto") AS origem, COUNT(*) AS total FROM sessoes_leitura WHERE iniciada_em > ? GROUP BY origem ORDER BY total DESC LIMIT 8', [$d30])->fetchAll();
+    $buscas = q('SELECT termo, COUNT(*) AS total, MAX(resultados) AS resultados FROM buscas WHERE criado_em > ? GROUP BY termo ORDER BY total DESC, termo LIMIT 12', [$d30])->fetchAll();
+    $novos = q('SELECT * FROM leitores ORDER BY criado_em DESC LIMIT 6')->fetchAll();
+
+    adm_view('painel', compact('resumo', 'cadastros', 'maisLidas', 'origens', 'buscas', 'novos') + ['tituloPagina' => 'Painel', 'aba' => 'painel']);
+}
+
+// ---------- Edições ----------
+
+function adm_edicoes(): void
+{
+    exigir_admin();
+    $ano = preg_match('/^\d{4}$/', (string) ($_GET['ano'] ?? '')) ? (int) $_GET['ano'] : null;
+    $where = $ano ? 'WHERE e.data_publicacao BETWEEN ? AND ?' : '';
+    $params = $ano ? ["$ano-01-01", "$ano-12-31"] : [];
+    $limite = $ano ? '' : 'LIMIT 60';
+    $edicoes = q(
+        "SELECT e.*, (SELECT COUNT(DISTINCT s.leitor_id) FROM sessoes_leitura s WHERE s.edicao_id = e.id) AS leitores
+         FROM edicoes e $where ORDER BY e.data_publicacao DESC, e.id DESC $limite",
+        $params
+    )->fetchAll();
+    $anos = q('SELECT YEAR(data_publicacao) AS ano, COUNT(*) AS total FROM edicoes GROUP BY ano ORDER BY ano DESC')->fetchAll();
+    adm_view('edicoes', compact('edicoes', 'anos', 'ano') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
+}
+
+function adm_enviar(): void
+{
+    exigir_admin();
+    adm_view('enviar', ['tituloPagina' => 'Enviar edições', 'aba' => 'edicoes']);
+}
+
+function caminho_parte(string $id): string
+{
+    return ARMAZENAMENTO . '/tmp/' . $id . '.parte';
+}
+
+/** Recebe um pedaço do PDF. O arquivo vai em pedaços para não esbarrar no limite de upload da hospedagem. */
+function adm_envio_parte(): void
+{
+    exigir_admin(true);
+    conferir_csrf();
+    $id = (string) ($_GET['id'] ?? '');
+    $i = (int) ($_GET['i'] ?? -1);
+    if (!preg_match('/^[a-f0-9]{32}$/', $id) || $i < 0) {
+        json_resposta(['erro' => 'Envio inválido.'], 400);
+    }
+    if (!is_dir(ARMAZENAMENTO . '/tmp') && !@mkdir(ARMAZENAMENTO . '/tmp', 0775, true)) {
+        json_resposta(['erro' => 'A pasta storage/ não tem permissão de escrita.'], 500);
+    }
+    $arquivo = caminho_parte($id);
+    if ($i === 0) {
+        // Aproveita para limpar envios abandonados há mais de um dia.
+        foreach (glob(ARMAZENAMENTO . '/tmp/*.parte') ?: [] as $velho) {
+            if (filemtime($velho) < time() - 86400) {
+                @unlink($velho);
+            }
+        }
+        @unlink($arquivo);
+    }
+    $bloco = file_get_contents('php://input');
+    if ($bloco === false || $bloco === '') {
+        json_resposta(['erro' => 'O pedaço chegou vazio. O servidor pode estar limitando o tamanho do envio.'], 400);
+    }
+    if (file_put_contents($arquivo, $bloco, FILE_APPEND | LOCK_EX) === false) {
+        json_resposta(['erro' => 'Não foi possível gravar em storage/tmp.'], 500);
+    }
+    clearstatcache();
+    json_resposta(['recebido' => filesize($arquivo)]);
+}
+
+function slug_livre(string $data, ?int $ignorarId = null): string
+{
+    $slug = $data;
+    $n = 1;
+    while (($achado = valor('SELECT id FROM edicoes WHERE slug = ?', [$slug])) && (int) $achado !== $ignorarId) {
+        $slug = $data . '-' . (++$n);
+    }
+    return $slug;
+}
+
+/** Junta os pedaços, confere o PDF e cadastra a edição com o texto de cada página. */
+function adm_envio_concluir(): void
+{
+    exigir_admin(true);
+    conferir_csrf();
+    $id = (string) ($_POST['id'] ?? '');
+    $data = (string) ($_POST['data'] ?? '');
+    if (!preg_match('/^[a-f0-9]{32}$/', $id) || !is_file(caminho_parte($id))) {
+        json_resposta(['erro' => 'O arquivo não chegou ao servidor. Envie de novo.'], 400);
+    }
+    $temp = caminho_parte($id);
+    $falhar = function (string $msg, int $status = 422) use ($temp): never {
+        @unlink($temp);
+        json_resposta(['erro' => $msg], $status);
+    };
+    if (!data_valida($data) || $data < '1900-01-01' || $data > date('Y-m-d', time() + 370 * 86400)) {
+        $falhar('Data da edição inválida.');
+    }
+    if ((int) ($_POST['tamanho'] ?? 0) !== filesize($temp)) {
+        $falhar('O arquivo chegou incompleto. Envie de novo.');
+    }
+    if (file_get_contents($temp, false, null, 0, 5) !== '%PDF-') {
+        $falhar('O arquivo não é um PDF.');
+    }
+    if (empty($_POST['permitir_repetida']) && valor('SELECT id FROM edicoes WHERE data_publicacao = ?', [$data])) {
+        $falhar('Já existe uma edição com esta data.', 409);
+    }
+
+    $textos = json_decode((string) ($_POST['textos'] ?? '[]'), true);
+    if (!is_array($textos) || count($textos) > 600) {
+        $falhar('Texto das páginas inválido.');
+    }
+    $paginas = max(1, min(600, (int) ($_POST['paginas'] ?? count($textos))));
+    $numero = trim((string) ($_POST['numero'] ?? '')) !== '' ? max(0, (int) $_POST['numero']) : null;
+    $titulo = trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null;
+
+    foreach (['pdfs', 'capas'] as $pasta) {
+        if (!is_dir(ARMAZENAMENTO . "/$pasta") && !@mkdir(ARMAZENAMENTO . "/$pasta", 0775, true)) {
+            $falhar('A pasta storage/ não tem permissão de escrita.', 500);
+        }
+    }
+
+    $slug = slug_livre($data);
+    $sufixo = bin2hex(random_bytes(4));
+    $arquivo = "$slug-$sufixo.pdf";
+    $capa = null;
+    if (isset($_FILES['capa']) && $_FILES['capa']['error'] === UPLOAD_ERR_OK && $_FILES['capa']['size'] < 3_000_000) {
+        $info = @getimagesize($_FILES['capa']['tmp_name']);
+        if ($info && $info[2] === IMAGETYPE_JPEG) {
+            $capa = "$slug-$sufixo.jpg";
+            move_uploaded_file($_FILES['capa']['tmp_name'], ARMAZENAMENTO . '/capas/' . $capa);
+        }
+    }
+    if (!rename($temp, ARMAZENAMENTO . '/pdfs/' . $arquivo)) {
+        $falhar('Não foi possível guardar o PDF em storage/pdfs.', 500);
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $temTexto = 0;
+        q(
+            'INSERT INTO edicoes (slug, data_publicacao, numero, titulo, arquivo, capa, paginas, tamanho_bytes, tem_texto, publicada, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
+            [$slug, $data, $numero, $titulo, $arquivo, $capa, $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), agora()]
+        );
+        $edicaoId = (int) $pdo->lastInsertId();
+        $st = $pdo->prepare('INSERT INTO edicao_paginas (edicao_id, pagina, texto) VALUES (?, ?, ?)');
+        foreach (array_values($textos) as $i => $texto) {
+            $texto = trim(mb_substr((string) $texto, 0, 200000));
+            if ($i < $paginas && $texto !== '') {
+                $st->execute([$edicaoId, $i + 1, $texto]);
+                if (mb_strlen($texto) > 80) {
+                    $temTexto = 1;
+                }
+            }
+        }
+        q('UPDATE edicoes SET tem_texto = ? WHERE id = ?', [$temTexto, $edicaoId]);
+        $pdo->commit();
+    } catch (Throwable $erro) {
+        $pdo->rollBack();
+        @unlink(ARMAZENAMENTO . '/pdfs/' . $arquivo);
+        if ($capa) {
+            @unlink(ARMAZENAMENTO . '/capas/' . $capa);
+        }
+        error_log('Acervo: falha ao cadastrar edição: ' . $erro->getMessage());
+        json_resposta(['erro' => 'Não foi possível gravar a edição no banco de dados.'], 500);
+    }
+
+    json_resposta(['ok' => true, 'id' => $edicaoId, 'slug' => $slug, 'tem_texto' => (bool) $temTexto, 'link' => url('admin/edicoes/' . $edicaoId)]);
+}
+
+function adm_edicao(string $id): void
+{
+    exigir_admin();
+    $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+
+    $resumo = linha(
+        'SELECT COUNT(DISTINCT s.id) AS aberturas, COUNT(DISTINCT s.leitor_id) AS leitores,
+                COALESCE(SUM(s.celular),0) AS no_celular
+         FROM sessoes_leitura s WHERE s.edicao_id = ?',
+        [$ed['id']]
+    );
+    $resumo['segundos'] = (int) valor('SELECT COALESCE(SUM(lp.segundos),0) FROM leituras_pagina lp JOIN sessoes_leitura s ON s.id = lp.sessao_id WHERE s.edicao_id = ?', [$ed['id']]);
+
+    // Só conta como "leu a página" quem ficou pelo menos 3 segundos nela.
+    $stats = q(
+        'SELECT lp.pagina, SUM(lp.segundos) AS segundos, COUNT(DISTINCT IF(lp.segundos >= 3, COALESCE(s.leitor_id, -s.id), NULL)) AS leitores
+         FROM leituras_pagina lp JOIN sessoes_leitura s ON s.id = lp.sessao_id
+         WHERE s.edicao_id = ? GROUP BY lp.pagina',
+        [$ed['id']]
+    )->fetchAll(PDO::FETCH_UNIQUE);
+    $trechos = q('SELECT pagina, LEFT(texto, 140) AS trecho FROM edicao_paginas WHERE edicao_id = ?', [$ed['id']])->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    $paginas = [];
+    $maior = 1;
+    for ($p = 1; $p <= (int) $ed['paginas']; $p++) {
+        $seg = (int) ($stats[$p]['segundos'] ?? 0);
+        $lei = (int) ($stats[$p]['leitores'] ?? 0);
+        $maior = max($maior, $seg);
+        $paginas[$p] = ['segundos' => $seg, 'leitores' => $lei, 'media' => $lei ? $seg / $lei : 0, 'trecho' => $trechos[$p] ?? ''];
+    }
+
+    $origens = q('SELECT COALESCE(origem, "direto") AS origem, COUNT(*) AS total FROM sessoes_leitura WHERE edicao_id = ? GROUP BY origem ORDER BY total DESC', [$ed['id']])->fetchAll();
+
+    adm_view('edicao', compact('ed', 'resumo', 'paginas', 'maior', 'origens') + [
+        'tituloPagina' => 'Edição de ' . data_curta($ed['data_publicacao']),
+        'aba' => 'edicoes',
+        'mensagem' => mensagem(),
+        'linkWhats' => url_completa('edicao/' . $ed['slug'], ['o' => 'whatsapp']),
+    ]);
+}
+
+function adm_edicao_salvar(string $id): void
+{
+    exigir_admin();
+    conferir_csrf();
+    $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+    $data = (string) ($_POST['data'] ?? '');
+    if (!data_valida($data)) {
+        mensagem('Data inválida; nada foi alterado.');
+        redirecionar(url('admin/edicoes/' . $ed['id']));
+    }
+    $slug = $data === $ed['data_publicacao'] ? $ed['slug'] : slug_livre($data, (int) $ed['id']);
+    $numero = trim((string) ($_POST['numero'] ?? '')) !== '' ? max(0, (int) $_POST['numero']) : null;
+    q('UPDATE edicoes SET data_publicacao = ?, slug = ?, numero = ?, titulo = ?, publicada = ? WHERE id = ?', [
+        $data, $slug, $numero, trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null, empty($_POST['publicada']) ? 0 : 1, $ed['id'],
+    ]);
+    mensagem($slug !== $ed['slug'] ? 'Edição salva. Como a data mudou, o link da edição também mudou.' : 'Edição salva.');
+    redirecionar(url('admin/edicoes/' . $ed['id']));
+}
+
+function adm_edicao_excluir(string $id): void
+{
+    exigir_admin();
+    conferir_csrf();
+    $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+    q('DELETE FROM edicoes WHERE id = ?', [$ed['id']]);
+    @unlink(ARMAZENAMENTO . '/pdfs/' . basename($ed['arquivo']));
+    if ($ed['capa']) {
+        @unlink(ARMAZENAMENTO . '/capas/' . basename($ed['capa']));
+    }
+    mensagem('Edição de ' . data_curta($ed['data_publicacao']) . ' excluída.');
+    redirecionar(url('admin/edicoes'));
+}
+
+// ---------- Leitores ----------
+
+function consulta_leitores(string $busca): array
+{
+    $where = '';
+    $params = [];
+    if ($busca !== '') {
+        $where = 'WHERE l.nome LIKE ? OR l.whatsapp LIKE ? OR l.email LIKE ?';
+        $like = '%' . addcslashes($busca, '%_\\') . '%';
+        $digitos = preg_replace('/\D+/', '', $busca);
+        $params = [$like, $digitos !== '' ? "%$digitos%" : $like, $like];
+    }
+    $sql = "SELECT l.*,
+                   (SELECT COUNT(DISTINCT s.edicao_id) FROM sessoes_leitura s WHERE s.leitor_id = l.id) AS edicoes_lidas,
+                   (SELECT COALESCE(SUM(lp.segundos),0) FROM leituras_pagina lp JOIN sessoes_leitura s2 ON s2.id = lp.sessao_id WHERE s2.leitor_id = l.id) AS segundos
+            FROM leitores l $where ORDER BY l.criado_em DESC";
+    return [$sql, $params];
+}
+
+function adm_leitores(): void
+{
+    exigir_admin();
+    $busca = trim((string) ($_GET['q'] ?? ''));
+    $pagina = max(1, (int) ($_GET['pg'] ?? 1));
+    $porPagina = 50;
+    [$sql, $params] = consulta_leitores($busca);
+    $total = (int) valor('SELECT COUNT(*) FROM (' . $sql . ') t', $params);
+    $leitores = q($sql . " LIMIT $porPagina OFFSET " . (($pagina - 1) * $porPagina), $params)->fetchAll();
+    adm_view('leitores', compact('leitores', 'busca', 'total', 'pagina') + [
+        'paginasTotais' => (int) ceil($total / $porPagina),
+        'tituloPagina' => 'Leitores',
+        'aba' => 'leitores',
+        'mensagem' => mensagem(),
+    ]);
+}
+
+function adm_leitores_csv(): void
+{
+    exigir_admin();
+    [$sql, $params] = consulta_leitores('');
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="leitores-' . date('Y-m-d') . '.csv"');
+    $saida = fopen('php://output', 'w');
+    fwrite($saida, "\xEF\xBB\xBF"); // para o Excel reconhecer os acentos
+    $seguro = fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
+    fputcsv($saida, ['Nome', 'WhatsApp', 'Conversa no WhatsApp', 'E-mail', 'Origem', 'Cadastro', 'Último acesso', 'Edições lidas', 'Minutos de leitura'], ';', '"', '');
+    foreach (q($sql, $params) as $l) {
+        fputcsv($saida, [
+            $seguro($l['nome']), whatsapp_legivel($l['whatsapp']), 'https://wa.me/' . $l['whatsapp'], $seguro($l['email'] ?? ''), $seguro($l['origem'] ?? ''),
+            $l['criado_em'], $l['ultimo_acesso_em'], $l['edicoes_lidas'], round($l['segundos'] / 60),
+        ], ';', '"', '');
+    }
+    exit;
+}
+
+/** Exclusão a pedido do leitor (direito previsto na LGPD). Apaga também o histórico de leitura. */
+function adm_leitor_excluir(string $id): void
+{
+    exigir_admin();
+    conferir_csrf();
+    $l = linha('SELECT nome FROM leitores WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+    q('UPDATE buscas SET leitor_id = NULL WHERE leitor_id = ?', [(int) $id]);
+    q('DELETE FROM leitores WHERE id = ?', [(int) $id]);
+    mensagem('Os dados de ' . $l['nome'] . ' foram excluídos.');
+    redirecionar(url('admin/leitores'));
+}

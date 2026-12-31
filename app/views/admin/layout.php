@@ -1,0 +1,40 @@
+<?php sessao_admin(); $logado = !empty($_SESSION['admin']); ?>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title><?= e(($tituloPagina ?? 'Painel') . ' | Painel do acervo') ?></title>
+<link rel="stylesheet" href="<?= e(asset('css/acervo.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset('css/painel.css')) ?>">
+</head>
+<body class="painel">
+<header class="painel__topo">
+  <div class="miolo painel__linha">
+    <a class="marca" href="<?= e(url($logado ? 'admin' : '/')) ?>">
+      <span class="marca__nome"><?= e(config() ? config('nome_site') : 'Acervo digital') ?></span>
+      <span class="marca__sub">Painel do acervo</span>
+    </a>
+    <?php if ($logado): ?>
+    <nav class="painel__nav" aria-label="Painel">
+      <a href="<?= e(url('admin')) ?>"<?= ($aba ?? '') === 'painel' ? ' aria-current="page"' : '' ?>>Resumo</a>
+      <a href="<?= e(url('admin/edicoes')) ?>"<?= ($aba ?? '') === 'edicoes' ? ' aria-current="page"' : '' ?>>Edições</a>
+      <a href="<?= e(url('admin/leitores')) ?>"<?= ($aba ?? '') === 'leitores' ? ' aria-current="page"' : '' ?>>Leitores</a>
+      <a href="<?= e(url('/')) ?>" target="_blank" rel="noopener">Ver o site</a>
+      <form action="<?= e(url('admin/sair')) ?>" method="post"><input type="hidden" name="csrf" value="<?= e($csrf ?? csrf()) ?>"><button type="submit">Sair</button></form>
+    </nav>
+    <?php endif; ?>
+  </div>
+</header>
+<main class="miolo painel__conteudo">
+<?= $conteudo ?>
+</main>
+<script>
+document.addEventListener('submit', (ev) => {
+  const pergunta = ev.target.dataset.confirmar;
+  if (pergunta && !confirm(pergunta)) ev.preventDefault();
+});
+</script>
+</body>
+</html>

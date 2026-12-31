@@ -1,0 +1,5 @@
+/config.php
+/storage/pdfs/*
+/storage/capas/*
+/storage/tmp/*
+!/storage/*/.gitkeep
