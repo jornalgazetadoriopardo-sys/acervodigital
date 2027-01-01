@@ -4,7 +4,7 @@
 #
 # Cadastre em Settings > Secrets and variables > Actions:
 #   Secrets:   FTP_SERVER (endereço), FTP_USERNAME (usuário), FTP_PASSWORD (senha)
-#   Variables: FTP_DIR (pasta do sistema no servidor, terminando em "/", ex.: htdocs/)
+#   Variables: FTP_DIR (pasta do sistema no servidor, ex.: htdocs/). Também é aceita se for criada como secret.
 #              FTP_PROTOCOL (opcional: "ftps", o padrão, ou "ftp" se a hospedagem não aceitar conexão segura)
 name: Publicar no servidor
 
@@ -30,6 +30,7 @@ jobs:
           SERVIDOR: ${{ secrets.FTP_SERVER }}
           USUARIO: ${{ secrets.FTP_USERNAME }}
           SENHA: ${{ secrets.FTP_PASSWORD }}
+          PASTA: ${{ vars.FTP_DIR || secrets.FTP_DIR }}
         run: |
           if [ -z "$SERVIDOR" ] || [ -z "$USUARIO" ] || [ -z "$SENHA" ]; then
             echo "::warning::Nada foi publicado: cadastre FTP_SERVER, FTP_USERNAME e FTP_PASSWORD em Settings > Secrets and variables > Actions > Repository secrets."
@@ -51,6 +52,13 @@ jobs:
             echo "::error::O endereço em FTP_SERVER não existe na internet. Confira letra por letra o 'FTP Hostname' do painel da hospedagem (não é o usuário nem o endereço do painel). Formato do que está cadastrado (a = letra, 9 = número, _ = espaço): $FORMATO"
             exit 1
           fi
+          # Pasta do sistema no servidor. Sem ela os arquivos iriam para a raiz da conta, fora do site.
+          PASTA=$(printf '%s' "$PASTA" | tr -d '[:space:]')
+          if [ -z "$PASTA" ]; then
+            echo "::error::Falta a pasta de destino. Crie FTP_DIR em Settings > Secrets and variables > Actions (aba Variables > Repository variables) com a pasta do site, por exemplo htdocs/"
+            exit 1
+          fi
+          echo "FTP_PASTA=${PASTA%/}/" >> "$GITHUB_ENV"
           echo "FTP_HOST=$LIMPO" >> "$GITHUB_ENV"
           echo "pronto=sim" >> "$GITHUB_OUTPUT"
 
@@ -65,7 +73,7 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
-          server-dir: ${{ vars.FTP_DIR || './' }}
+          server-dir: ${{ env.FTP_PASTA }}
           exclude: |
             **/.git*
             **/.git*/**
