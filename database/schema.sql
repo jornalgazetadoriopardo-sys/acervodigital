@@ -102,3 +102,54 @@ CREATE TABLE IF NOT EXISTS buscas (
   criado_em DATETIME NOT NULL,
   KEY idx_criado (criado_em)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Ajustes internos guardados no banco (por exemplo, as chaves dos avisos).
+CREATE TABLE IF NOT EXISTS ajustes (
+  chave VARCHAR(60) NOT NULL PRIMARY KEY,
+  valor TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Aparelhos que aceitaram receber avisos (notificações push).
+CREATE TABLE IF NOT EXISTS push_inscricoes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  leitor_id INT UNSIGNED NULL,
+  endpoint TEXT NOT NULL,
+  endpoint_hash CHAR(64) NOT NULL UNIQUE,
+  p256dh VARCHAR(120) NOT NULL,
+  auth VARCHAR(60) NOT NULL,
+  dispositivo VARCHAR(20) NULL,
+  sistema VARCHAR(20) NULL,
+  navegador VARCHAR(30) NULL,
+  instalado TINYINT(1) NOT NULL DEFAULT 0,
+  ativa TINYINT(1) NOT NULL DEFAULT 1,
+  criado_em DATETIME NOT NULL,
+  visto_em DATETIME NOT NULL,
+  KEY idx_ativa (ativa),
+  KEY idx_leitor (leitor_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Avisos enviados pelo painel.
+CREATE TABLE IF NOT EXISTS notificacoes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  titulo VARCHAR(80) NOT NULL,
+  texto VARCHAR(240) NOT NULL,
+  link VARCHAR(500) NOT NULL,
+  edicao_id INT UNSIGNED NULL,
+  autor VARCHAR(60) NULL,
+  criado_em DATETIME NOT NULL,
+  KEY idx_edicao (edicao_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Um registro por aparelho em cada aviso: enviado, entregue (o aparelho mostrou) e aberto (o leitor tocou).
+CREATE TABLE IF NOT EXISTS notificacao_envios (
+  notificacao_id INT UNSIGNED NOT NULL,
+  inscricao_id INT UNSIGNED NOT NULL,
+  situacao VARCHAR(12) NOT NULL DEFAULT 'pendente',
+  codigo SMALLINT UNSIGNED NULL,
+  enviada_em DATETIME NULL,
+  entregue_em DATETIME NULL,
+  aberta_em DATETIME NULL,
+  PRIMARY KEY (notificacao_id, inscricao_id),
+  KEY idx_situacao (notificacao_id, situacao),
+  CONSTRAINT fk_envio_notificacao FOREIGN KEY (notificacao_id) REFERENCES notificacoes (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

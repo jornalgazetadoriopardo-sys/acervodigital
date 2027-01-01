@@ -25,6 +25,7 @@
       <a href="<?= e(url('admin')) ?>"<?= ($aba ?? '') === 'painel' ? ' aria-current="page"' : '' ?>>Resumo</a>
       <a href="<?= e(url('admin/edicoes')) ?>"<?= ($aba ?? '') === 'edicoes' ? ' aria-current="page"' : '' ?>>Edições</a>
       <a href="<?= e(url('admin/leitores')) ?>"<?= ($aba ?? '') === 'leitores' ? ' aria-current="page"' : '' ?>>Leitores</a>
+      <a href="<?= e(url('admin/avisos')) ?>"<?= ($aba ?? '') === 'avisos' ? ' aria-current="page"' : '' ?>>Avisos</a>
       <?php if (pode('usuarios')): ?><a href="<?= e(url('admin/usuarios')) ?>"<?= ($aba ?? '') === 'usuarios' ? ' aria-current="page"' : '' ?>>Usuários</a><?php endif; ?>
       <a href="<?= e(url('/')) ?>" target="_blank" rel="noopener">Ver o site</a>
       <a class="painel__conta" href="<?= e(url('admin/conta')) ?>"<?= ($aba ?? '') === 'conta' ? ' aria-current="page"' : '' ?> title="Minha conta"><?= e($eu['nome'] ?: $eu['usuario']) ?> <small><?= e(PAPEIS[$eu['papel']]['nome']) ?></small></a>

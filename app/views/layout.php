@@ -14,7 +14,8 @@ $descricao = $descricao ?? 'Leia as edições da ' . $nomeSite . ' e pesquise ma
 $og = $og ?? ['titulo' => $titulo, 'descricao' => $descricao, 'imagem' => $ogImagem ?? null, 'largura' => null, 'altura' => null, 'url' => url_completa(caminho_pedido())];
 require __DIR__ . '/_og.php';
 ?>
-<link rel="preload" href="<?= e(url('assets/fontes/bricolage-grotesque-latin-wght-normal.woff2')) ?>" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="<?= e(url('assets/fontes/instrument-sans-latin-wght-normal.woff2')) ?>" as="font" type="font/woff2" crossorigin>
+<?php require __DIR__ . '/_app.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('css/acervo.css')) ?>">
 </head>
 <body>
@@ -29,11 +30,13 @@ require __DIR__ . '/_og.php';
       <?php endif; ?>
       <span class="marca__sub">Acervo digital</span>
     </a>
+    <?php if (empty($semBuscaNoTopo)): ?>
     <form class="topo__busca" action="<?= e(url('busca')) ?>" method="get" role="search">
       <label class="so-leitor" for="busca-topo">Buscar nas edições</label>
       <input id="busca-topo" type="search" name="q" placeholder="Buscar nas edições" value="<?= e($q ?? '') ?>">
       <button type="submit">Buscar</button>
     </form>
+    <?php endif; ?>
   </div>
 </header>
 <main id="conteudo">

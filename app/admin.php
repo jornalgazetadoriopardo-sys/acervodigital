@@ -36,8 +36,8 @@ function conferir_csrf(): void
 
 /** Níveis de acesso ao painel e o que cada um pode fazer. */
 const PAPEIS = [
-    'administrador' => ['nome' => 'Administrador geral', 'descricao' => 'Faz tudo: edições, leitores, usuários do painel e exclusões.', 'pode' => ['ver', 'edicoes', 'leitores', 'usuarios']],
-    'editor' => ['nome' => 'Editor', 'descricao' => 'Envia, edita e exclui edições e vê todos os números. Não mexe em leitores nem em usuários.', 'pode' => ['ver', 'edicoes']],
+    'administrador' => ['nome' => 'Administrador geral', 'descricao' => 'Faz tudo: edições, avisos, leitores, usuários do painel e exclusões.', 'pode' => ['ver', 'edicoes', 'leitores', 'usuarios', 'avisos']],
+    'editor' => ['nome' => 'Editor', 'descricao' => 'Envia, edita e exclui edições, manda avisos aos leitores e vê todos os números. Não mexe em leitores nem em usuários.', 'pode' => ['ver', 'edicoes', 'avisos']],
     'acompanhamento' => ['nome' => 'Acompanhamento', 'descricao' => 'Só consulta: vê o resumo, as edições e os leitores, sem alterar nem baixar nada.', 'pode' => ['ver']],
 ];
 
@@ -779,6 +779,7 @@ function adm_leitor_excluir(string $id): void
     conferir_csrf();
     $l = linha('SELECT nome FROM leitores WHERE id = ?', [(int) $id]) ?? nao_encontrado();
     q('UPDATE buscas SET leitor_id = NULL WHERE leitor_id = ?', [(int) $id]);
+    q('DELETE FROM push_inscricoes WHERE leitor_id = ?', [(int) $id]);
     q('DELETE FROM leitores WHERE id = ?', [(int) $id]);
     mensagem('Os dados de ' . $l['nome'] . ' foram excluídos.');
     redirecionar(url('admin/leitores'));

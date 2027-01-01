@@ -3,8 +3,15 @@
 
 @font-face {
   font-family: "Bricolage Grotesque";
-  src: url("../fontes/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+  src: url("../fontes/bricolage-grotesque-latin-wdth-normal.woff2") format("woff2");
   font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("../fontes/instrument-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
   font-display: swap;
 }
 @font-face {
@@ -18,18 +25,25 @@
   --marca: #2f3a75;          /* azul-marinho da Gazeta */
   --marca-escura: #1c2452;    /* faixa da vitrine */
   --tinta: #171b2e;          /* texto */
-  --apoio: #585e73;          /* texto secundário */
-  --papel: #f2f3f7;          /* fundo da página */
+  --apoio: #565c72;          /* texto secundário */
+  --papel: #f4f5f9;          /* fundo da página */
   --branco: #ffffff;
-  --linha: #d4d7e2;
+  --linha: #d9dce7;
   --marca-texto: #ffd84a;    /* destaque da busca, como caneta marca-texto */
   --erro: #a3271f;
 
-  --titulo: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  /* Três vozes: títulos estreitos e fortes (como o logotipo), texto de tela limpo, e a serifa do jornal nas manchetes. */
+  --titulo: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
+  --ui: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --leitura: "Source Serif 4", Georgia, serif;
 
-  --raio: 6px;
-  --largura: 72rem;
+  /* Escala de tamanhos (razão 1,2 a partir de 17 px). */
+  --t-1: 0.833rem; --t0: 1rem; --t1: 1.2rem; --t2: 1.44rem; --t3: 1.728rem; --t4: 2.074rem; --t5: 2.488rem; --t6: 2.986rem;
+
+  --raio: 10px;
+  --raio-p: 6px;
+  --sombra: 0 1px 2px rgb(23 27 46 / 0.06), 0 6px 18px rgb(23 27 46 / 0.07);
+  --largura: 70rem;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -38,14 +52,19 @@ body {
   margin: 0;
   background: var(--papel);
   color: var(--tinta);
-  font-family: var(--titulo);
+  font-family: var(--ui);
   font-size: 1.0625rem;
-  line-height: 1.5;
+  line-height: 1.55;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--marca); text-underline-offset: 0.18em; }
 a:hover { text-decoration-thickness: 2px; }
-h1, h2, h3 { font-family: var(--titulo); line-height: 1.12; letter-spacing: -0.015em; margin: 0; }
+h1, h2, h3 { font-family: var(--titulo); font-stretch: 84%; font-weight: 700; line-height: 1.1; letter-spacing: -0.012em; margin: 0; text-wrap: balance; }
+h3 { font-stretch: 90%; }
+button, .botao, label, th { font-family: var(--ui); }
 p { margin: 0 0 1em; }
 :focus-visible { outline: 3px solid var(--marca-texto); outline-offset: 2px; box-shadow: 0 0 0 5px var(--tinta); border-radius: 2px; }
 input, select, button, textarea { font: inherit; color: inherit; }
@@ -58,32 +77,33 @@ input, select, button, textarea { font: inherit; color: inherit; }
 /* ---------- Topo ---------- */
 
 .topo { background: var(--branco); border-bottom: 1px solid var(--linha); }
-.topo__linha { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 0.9rem; flex-wrap: wrap; }
+.topo__linha { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem 2rem; padding-block: 0.85rem; flex-wrap: wrap; }
 .marca { display: flex; flex-direction: column; text-decoration: none; color: var(--tinta); line-height: 1.05; }
-.marca__nome { font-weight: 800; font-size: 1.45rem; letter-spacing: -0.03em; }
+.marca__nome { font-family: var(--titulo); font-stretch: 80%; font-weight: 800; font-size: 1.6rem; text-transform: uppercase; color: var(--marca); }
 .marca__logo { height: 2rem; width: auto; }
-.marca__sub { font-size: 0.85rem; color: var(--marca); font-weight: 600; margin-top: 0.2rem; }
+.marca__sub { font-size: var(--t-1); color: var(--apoio); font-weight: 600; margin-top: 0.3rem; letter-spacing: 0.01em; }
 
 .topo__busca, .campo-busca { display: flex; }
 .topo__busca { flex: 1 1 16rem; max-width: 24rem; }
 .topo__busca input, .campo-busca input {
   flex: 1; min-width: 0;
-  border: 1.5px solid var(--tinta); border-right: 0;
+  border: 1.5px solid var(--linha); border-right: 0;
   border-radius: var(--raio) 0 0 var(--raio);
-  padding: 0.55rem 0.8rem; background: var(--branco);
+  padding: 0.6rem 0.9rem; background: var(--branco);
 }
+.topo__busca input:focus, .campo-busca input:focus { border-color: var(--marca); }
 .topo__busca button, .campo-busca button {
-  border: 1.5px solid var(--tinta); background: var(--tinta); color: #fff;
+  border: 1.5px solid var(--marca); background: var(--marca); color: #fff;
   border-radius: 0 var(--raio) var(--raio) 0;
-  padding: 0.55rem 1rem; font-weight: 600; cursor: pointer;
+  padding: 0.6rem 1.1rem; font-weight: 600; cursor: pointer;
 }
-.topo__busca button:hover, .campo-busca button:hover { background: var(--marca); border-color: var(--marca); }
+.topo__busca button:hover, .campo-busca button:hover { background: var(--marca-escura); border-color: var(--marca-escura); }
 
 /* ---------- Botões ---------- */
 
 .botao {
   display: inline-block; border: 1.5px solid var(--marca); background: var(--marca); color: #fff;
-  padding: 0.7rem 1.3rem; border-radius: var(--raio); font-weight: 700; text-decoration: none; cursor: pointer;
+  padding: 0.7rem 1.3rem; border-radius: var(--raio); font-weight: 600; text-decoration: none; cursor: pointer;
   line-height: 1.2;
 }
 .botao:hover { background: var(--marca-escura); border-color: var(--marca-escura); }
@@ -94,54 +114,86 @@ input, select, button, textarea { font: inherit; color: inherit; }
 .botao--largo { width: 100%; text-align: center; font-size: 1.1rem; padding-block: 0.9rem; }
 .botao:disabled { opacity: 0.55; cursor: default; }
 
-/* ---------- Vitrine (edição mais recente) ---------- */
+/* ---------- Página inicial: busca, capa do dia, manchete ---------- */
 
-.vitrine { background: var(--marca-escura); color: #fff; overflow: hidden; }
-.vitrine__grade { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 3rem; align-items: center; padding-block: 3.5rem 0; }
-.vitrine__texto { padding-bottom: 3.5rem; }
-.vitrine__rotulo { font-weight: 600; color: var(--marca-texto); margin-bottom: 0.6rem; }
-.vitrine__data { font-size: clamp(2.2rem, 5.2vw, 4rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1; text-wrap: balance; }
-.vitrine__titulo { font-family: var(--leitura); font-size: 1.3rem; line-height: 1.4; margin: 1.1rem 0 0; max-width: 34rem; }
-.vitrine__meta { color: #c3c8e6; margin: 0.9rem 0 1.5rem; }
-.vitrine__busca { margin-top: 2.6rem; padding-top: 1.6rem; border-top: 1px solid rgb(255 255 255 / 0.22); max-width: 34rem; }
-.vitrine__busca label { display: block; font-weight: 600; margin-bottom: 0.55rem; }
-.vitrine__busca .campo-busca input { border-color: #fff; padding-block: 0.75rem; color: var(--tinta); }
-.vitrine__busca .campo-busca button { background: #fff; color: var(--tinta); border-color: #fff; }
-.vitrine__busca .campo-busca button:hover { background: var(--marca-texto); border-color: var(--marca-texto); }
+.vitrine { background: var(--marca-escura); color: #fff; padding-block: 1.5rem 3rem; }
+.vitrine__busca { max-width: 44rem; margin: 0 auto 2.2rem; }
+.vitrine__busca .campo-busca input { border-color: #fff; padding: 0.85rem 1.1rem; color: var(--tinta); font-size: 1.05rem; }
+.vitrine__busca .campo-busca button { background: var(--marca-texto); color: var(--tinta); border-color: var(--marca-texto); padding-inline: 1.3rem; font-weight: 700; }
+.vitrine__busca .campo-busca button:hover { background: #fff; border-color: #fff; }
 
-/* A capa de hoje em cima da pilha das edições anteriores, como na banca. */
-.vitrine__pilha { position: relative; display: block; align-self: end; max-width: 25rem; margin-inline: auto; width: 100%; aspect-ratio: 3 / 3.75; }
-.vitrine__capa, .vitrine__atras { position: absolute; left: 0; bottom: -7%; width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; box-shadow: 0 1.2rem 2.5rem rgb(0 0 0 / 0.38); }
-.vitrine__atras--1 { transform: rotate(-4deg) translate(-5%, 1%); filter: brightness(0.82); }
-.vitrine__atras--2 { transform: rotate(5deg) translate(6%, 2%); filter: brightness(0.7); }
-.vitrine__capa { transition: transform 0.25s ease; }
-.vitrine__pilha:hover .vitrine__capa { transform: translateY(-1.2%); }
-.vitrine__capa--vazia { display: grid; place-items: center; color: var(--tinta); font-weight: 800; font-size: 1.6rem; }
+.vitrine__grade { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 3.5rem; align-items: center; }
+.vitrine__capa { display: block; background: #fff; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 1.4rem 3rem rgb(0 0 0 / 0.45); transition: transform 0.25s ease; aspect-ratio: 3 / 3.9; }
+.vitrine__capa img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.vitrine__capa:hover { transform: translateY(-4px); }
+.vitrine__capa--vazia { display: grid; place-items: center; color: var(--tinta); font-family: var(--titulo); font-weight: 800; font-size: 1.6rem; text-decoration: none; }
+.vitrine__rotulo { display: inline-block; font-weight: 600; font-size: var(--t-1); color: var(--tinta); background: var(--marca-texto); padding: 0.2rem 0.6rem; border-radius: 999px; margin-bottom: 0.9rem; }
+.vitrine__data { font-family: var(--ui); font-stretch: 100%; font-size: var(--t1); font-weight: 600; letter-spacing: 0; color: #d3d8f2; line-height: 1.3; }
+.vitrine__titulo { font-family: var(--leitura); font-size: clamp(1.8rem, 3.6vw, 2.9rem); font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; margin: 0.5rem 0 0; text-wrap: balance; max-width: 20em; }
+.vitrine__descricao { font-size: var(--t1); line-height: 1.5; color: #e3e6f6; margin: 0.9rem 0 0; max-width: 34rem; }
+.vitrine__meta { color: #b9bfe0; font-size: 0.95rem; margin: 1rem 0 1.5rem; }
+.vitrine .botao--claro { font-size: 1.1rem; padding: 0.9rem 1.8rem; }
+
+/* ---------- Convite para instalar o app e receber avisos ---------- */
+
+.convite { display: flex; align-items: center; gap: 1rem 1.4rem; flex-wrap: wrap; background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); box-shadow: var(--sombra); padding: 1.1rem 1.3rem; margin-top: 1.8rem; }
+.convite[hidden] { display: none; }
+.convite__icone { flex: none; width: 3rem; height: 3rem; border-radius: 0.8rem; }
+.convite__texto { flex: 1 1 16rem; }
+.convite__texto strong { display: block; font-family: var(--titulo); font-stretch: 88%; font-size: var(--t1); line-height: 1.2; }
+.convite__texto span { color: var(--apoio); font-size: 0.95rem; }
+.convite__botoes { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+.convite__fechar { background: none; border: 0; color: var(--apoio); text-decoration: underline; cursor: pointer; padding: 0.5rem; font-size: 0.92rem; }
+.convite__passos { flex-basis: 100%; margin: 0; padding: 0.8rem 1rem 0.8rem 2.2rem; background: var(--papel); border-radius: var(--raio-p); font-size: 0.97rem; }
+.convite__passos[hidden] { display: none; }
+.convite__estado { flex-basis: 100%; margin: 0; font-size: 0.95rem; color: var(--apoio); }
+.convite__estado:empty { display: none; }
+
+/* ---------- Calendário das edições ---------- */
+
+.achar { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+.calendario { background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); box-shadow: var(--sombra); padding: 1rem 1rem 0.9rem; }
+.calendario__topo { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.7rem; }
+.calendario__topo button { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--linha); background: var(--branco); cursor: pointer; display: grid; place-items: center; color: var(--tinta); }
+.calendario__topo button:hover:not(:disabled) { border-color: var(--marca); color: var(--marca); }
+.calendario__topo button:disabled { opacity: 0.35; cursor: default; }
+.calendario__mes { border: 0; background: none; font-family: var(--titulo); font-stretch: 88%; font-weight: 700; font-size: var(--t1); text-align: center; text-align-last: center; cursor: pointer; padding: 0.3rem 0.4rem; border-radius: var(--raio-p); max-width: 100%; }
+.calendario__mes:hover { background: var(--papel); }
+.calendario table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.calendario th { font-size: 0.78rem; font-weight: 600; color: var(--apoio); padding: 0.3rem 0; }
+.calendario td { text-align: center; padding: 0.12rem; }
+.calendario td > * { display: grid; place-items: center; width: 100%; aspect-ratio: 1; max-width: 2.9rem; margin-inline: auto; border-radius: 50%; font-variant-numeric: tabular-nums; font-size: 0.98rem; }
+.calendario td span { color: #9499ad; }
+.calendario td a { background: var(--marca); color: #fff; font-weight: 700; text-decoration: none; }
+.calendario td a:hover { background: var(--marca-escura); box-shadow: 0 0 0 3px var(--marca-texto); }
+.calendario__legenda { display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; color: var(--apoio); margin: 0.7rem 0 0; }
+.calendario__legenda i { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--marca); flex: none; }
 
 /* ---------- Seções e grade de edições ---------- */
 
-.secao { padding-block: 3rem 1rem; }
+.secao { padding-block: 2.8rem 0.5rem; }
 .secao--topo { padding-top: 2.2rem; }
-.secao h2 { font-size: 1.7rem; font-weight: 800; margin-bottom: 1.3rem; }
+.secao h2 { font-size: var(--t3); margin-bottom: 1.2rem; }
+.secao__mais { font-weight: 600; white-space: nowrap; }
 .secao__cabeca { display: flex; justify-content: space-between; align-items: end; gap: 1rem 2rem; flex-wrap: wrap; margin-bottom: 1.3rem; }
 .secao__cabeca h2 { margin: 0; }
-.titulo-pagina { font-size: clamp(2rem, 4.5vw, 3.2rem); font-weight: 800; letter-spacing: -0.035em; margin-bottom: 1.4rem; }
+.titulo-pagina { font-size: clamp(2rem, 4.5vw, 3rem); font-weight: 800; font-stretch: 80%; margin-bottom: 1.4rem; }
 
 .grade-edicoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.8rem 1.4rem; }
 .edicao { display: flex; flex-direction: column; text-decoration: none; color: var(--tinta); }
-.edicao__capa { display: block; aspect-ratio: 3 / 4; background: var(--branco); border: 1px solid var(--linha); overflow: hidden; box-shadow: 0 2px 0 var(--linha); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.edicao__capa { display: block; aspect-ratio: 3 / 4; background: var(--branco); border: 1px solid var(--linha); border-radius: 3px; overflow: hidden; box-shadow: var(--sombra); transition: transform 0.18s ease, box-shadow 0.18s ease; }
 .edicao__capa img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .edicao__capa--vazia { display: grid; place-items: center; font-size: 3rem; font-weight: 800; color: var(--linha); }
 .edicao:hover .edicao__capa { transform: translateY(-4px); box-shadow: 0 10px 18px rgb(23 27 46 / 0.16); }
-.edicao__data { font-weight: 700; margin-top: 0.65rem; }
-.edicao__extra { font-size: 0.9rem; color: var(--apoio); line-height: 1.35; }
+.edicao__data { font-weight: 700; margin-top: 0.7rem; font-size: 0.98rem; }
+.edicao__extra { font-family: var(--leitura); font-size: 0.94rem; color: var(--apoio); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- Trilho de anos ---------- */
 
 .anos { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.7rem; margin-bottom: 2rem; }
-.anos__item { display: flex; flex-direction: column; padding: 0.9rem 1rem 0.8rem; background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); text-decoration: none; color: var(--tinta); }
+.anos__item { display: flex; flex-direction: column; padding: 0.9rem 1rem 0.8rem; background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); box-shadow: var(--sombra); text-decoration: none; color: var(--tinta); }
 .anos__item:hover { border-color: var(--marca); }
-.anos__ano { font-size: 2rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.anos__ano { font-family: var(--titulo); font-stretch: 80%; font-size: 2.1rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .anos__total { font-size: 0.88rem; color: var(--apoio); margin-top: 0.3rem; }
 .anos__item--atual { background: var(--marca); border-color: var(--marca); color: #fff; }
 .anos__item--atual .anos__total { color: #d5d9f0; }
@@ -156,6 +208,8 @@ input, select, button, textarea { font: inherit; color: inherit; }
 .mes { padding-top: 2.2rem; }
 .mes h2 { font-size: 1.5rem; display: flex; align-items: baseline; gap: 0.8rem; }
 .mes h2 span { font-size: 0.9rem; font-weight: 500; color: var(--apoio); letter-spacing: 0; }
+
+.achar__titulo { font-size: var(--t1); margin-bottom: 0.8rem; }
 
 /* ---------- Avisos e estados ---------- */
 
@@ -193,7 +247,7 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
 .portao { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 3.5rem; align-items: start; padding-block: 3rem 4rem; max-width: 60rem; }
 .portao__capa img { width: 100%; border: 1px solid var(--linha); box-shadow: 0 1rem 2rem rgb(23 27 46 / 0.18); transform: rotate(-1.5deg); }
 .portao__rotulo { color: var(--marca); font-weight: 700; margin-bottom: 0.5rem; }
-.portao h1 { font-size: clamp(1.7rem, 3.6vw, 2.5rem); font-weight: 800; text-wrap: balance; }
+.portao h1 { font-size: clamp(1.7rem, 3.6vw, 2.5rem); font-weight: 800; }
 .portao__apoio { color: var(--apoio); margin: 0.8rem 0 1.6rem; }
 
 .campo { display: block; margin-bottom: 1.1rem; }
@@ -294,6 +348,7 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
 .dicas__lista li[hidden] { display: none; }
 .dicas__lista svg { width: 2.4rem; height: 2.4rem; padding: 0.55rem; border-radius: 50%; background: #eef0f9; color: var(--marca-escura); }
 .dicas__lista p { margin: 0; font-size: 0.97rem; line-height: 1.4; }
+.dicas .convite { box-shadow: none; margin-top: 1rem; padding: 0.9rem; }
 .dicas__rodape { margin: 0.8rem 0 0; font-size: 0.88rem; color: var(--apoio, #5b6079); text-align: center; }
 .passador {
   position: fixed; left: 50%; bottom: calc(0.8rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 11;
@@ -321,9 +376,18 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
 /* ---------- Telas menores ---------- */
 
 @media (max-width: 52rem) {
-  .vitrine__grade { grid-template-columns: 1fr; gap: 2rem; padding-top: 2.2rem; }
-  .vitrine__texto { padding-bottom: 0; }
-  .vitrine__pilha { max-width: 17rem; }
+  .vitrine { padding-block: 1.1rem 2.2rem; }
+  .vitrine__busca { margin-bottom: 1.5rem; }
+  .vitrine__grade { grid-template-columns: 1fr; gap: 1.5rem; }
+  .vitrine__capa { width: min(100%, 21rem); margin-inline: auto; }
+  .vitrine__texto { text-align: center; }
+  .vitrine__titulo, .vitrine__descricao { margin-inline: auto; }
+  .vitrine .botao--claro { width: 100%; text-align: center; }
+  .achar { grid-template-columns: 1fr; gap: 1.5rem; }
+  .calendario { max-width: 26rem; }
+  .topo__linha { justify-content: center; }
+  .marca { align-items: center; }
+  .topo__busca { flex-basis: 100%; max-width: none; }
   .portao { grid-template-columns: 1fr; gap: 1.8rem; padding-top: 1.6rem; }
   .portao__capa { max-width: 11rem; margin-inline: auto; }
   .grade-edicoes { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 1.4rem 1rem; }
@@ -336,8 +400,7 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
   .leitor__voltar { padding-right: 0.2rem; }
   .leitor__barra { padding-inline: 0.5rem; }
   .leitor__pagina { margin-right: 0; }
-  .ir-data input { flex: 1; }
-  .leitor__controles { flex: 1; justify-content: flex-end; }
+    .leitor__controles { flex: 1; justify-content: flex-end; }
   .topo__busca { flex-basis: 100%; max-width: none; }
 }
 

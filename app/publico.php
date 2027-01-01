@@ -59,6 +59,9 @@ function pub_inicio(): void
         'destaque' => $recentes[0] ?? null,
         'recentes' => array_slice($recentes, 1),
         'anos' => anos_do_acervo(),
+        // Calendário: todas as datas com edição (a mais antiga de cada dia, como no atalho por data).
+        'datas' => array_column(q('SELECT data_publicacao, MIN(slug) AS slug FROM edicoes WHERE publicada = 1 GROUP BY data_publicacao')->fetchAll(), 'slug', 'data_publicacao'),
+        'semBuscaNoTopo' => true,
     ]);
 }
 

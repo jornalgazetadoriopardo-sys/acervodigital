@@ -5,43 +5,53 @@
   </section>
 <?php else:
   $ogImagem = $destaque['capa'] ? url_completa('previa/' . $destaque['slug'] . '.jpg') : null;
-  $pilha = array_slice($recentes, 0, 2);
+  $dataDestaque = ucfirst(data_extenso($destaque['data_publicacao']));
+  $linkDestaque = url('edicao/' . $destaque['slug']);
 ?>
   <section class="vitrine">
-    <div class="miolo vitrine__grade">
-      <div class="vitrine__texto">
-        <p class="vitrine__rotulo">Edição mais recente</p>
-        <h1 class="vitrine__data"><?= e(ucfirst(data_extenso($destaque['data_publicacao']))) ?></h1>
-        <?php if ($destaque['titulo']): ?><p class="vitrine__titulo"><?= e($destaque['titulo']) ?></p><?php endif; ?>
-        <p class="vitrine__meta">
-          <?= $destaque['numero'] ? 'Edição nº ' . e($destaque['numero']) . ', ' : '' ?><?= (int) $destaque['paginas'] ?> páginas
-        </p>
-        <a class="botao botao--claro" href="<?= e(url('edicao/' . $destaque['slug'])) ?>">Ler esta edição</a>
+    <div class="miolo">
+      <form class="vitrine__busca" action="<?= e(url('busca')) ?>" method="get" role="search">
+        <label class="so-leitor" for="busca-vitrine">Buscar uma matéria em todas as edições</label>
+        <div class="campo-busca">
+          <input id="busca-vitrine" type="search" name="q" placeholder="Busque um nome, um bairro, um assunto" required>
+          <button type="submit">Buscar</button>
+        </div>
+      </form>
 
-        <form class="vitrine__busca" action="<?= e(url('busca')) ?>" method="get" role="search">
-          <label for="busca-vitrine">Procure uma matéria em todas as edições</label>
-          <div class="campo-busca">
-            <input id="busca-vitrine" type="search" name="q" placeholder="Um nome, um bairro, um assunto" required>
-            <button type="submit">Buscar</button>
-          </div>
-        </form>
+      <div class="vitrine__grade">
+        <a class="vitrine__capa<?= $destaque['capa'] ? '' : ' vitrine__capa--vazia' ?>" href="<?= e($linkDestaque) ?>" aria-label="Ler a edição de <?= e(data_extenso($destaque['data_publicacao'], false)) ?>">
+          <?php if ($destaque['capa']): ?>
+            <img src="<?= e(url('capa/' . $destaque['slug'] . '.jpg')) ?>" alt="Capa da edição mais recente" width="640" height="832" fetchpriority="high">
+          <?php else: ?>
+            <?= e(data_curta($destaque['data_publicacao'])) ?>
+          <?php endif; ?>
+        </a>
+        <div class="vitrine__texto">
+          <p class="vitrine__rotulo">Edição mais recente</p>
+          <?php if ($destaque['titulo']): ?>
+            <p class="vitrine__data"><?= e($dataDestaque) ?></p>
+            <h1 class="vitrine__titulo"><?= e($destaque['titulo']) ?></h1>
+          <?php else: ?>
+            <h1 class="vitrine__titulo"><?= e($dataDestaque) ?></h1>
+          <?php endif; ?>
+          <?php if ($destaque['descricao']): ?><p class="vitrine__descricao"><?= e($destaque['descricao']) ?></p><?php endif; ?>
+          <p class="vitrine__meta"><?= $destaque['numero'] ? 'Edição nº ' . e($destaque['numero']) . ', ' : '' ?><?= (int) $destaque['paginas'] ?> páginas</p>
+          <a class="botao botao--claro" href="<?= e($linkDestaque) ?>">Ler esta edição</a>
+        </div>
       </div>
-      <a class="vitrine__pilha" href="<?= e(url('edicao/' . $destaque['slug'])) ?>" aria-label="Ler a edição de <?= e(data_extenso($destaque['data_publicacao'], false)) ?>">
-        <?php foreach (array_reverse($pilha) as $i => $atras): if ($atras['capa']): ?>
-          <img class="vitrine__atras vitrine__atras--<?= count($pilha) - $i ?>" src="<?= e(url('capa/' . $atras['slug'] . '.jpg')) ?>" alt="" width="300" height="400">
-        <?php endif; endforeach; ?>
-        <?php if ($destaque['capa']): ?>
-          <img class="vitrine__capa" src="<?= e(url('capa/' . $destaque['slug'] . '.jpg')) ?>" alt="Capa da edição mais recente" width="600" height="800">
-        <?php else: ?>
-          <span class="vitrine__capa vitrine__capa--vazia"><?= e(data_curta($destaque['data_publicacao'])) ?></span>
-        <?php endif; ?>
-      </a>
     </div>
   </section>
 
+  <div class="miolo">
+    <?php require __DIR__ . '/_convite.php'; ?>
+  </div>
+
   <?php if ($recentes): ?>
   <section class="miolo secao">
-    <h2>Edições anteriores</h2>
+    <div class="secao__cabeca">
+      <h2>Edições anteriores</h2>
+      <a class="secao__mais" href="<?= e(url('acervo/' . substr($destaque['data_publicacao'], 0, 4))) ?>">Ver todas de <?= e(substr($destaque['data_publicacao'], 0, 4)) ?></a>
+    </div>
     <div class="grade-edicoes">
       <?php foreach ($recentes as $ed) { require __DIR__ . '/_capa.php'; } ?>
     </div>
@@ -49,14 +59,23 @@
   <?php endif; ?>
 
   <section class="miolo secao">
-    <div class="secao__cabeca">
-      <h2>Todo o acervo, ano a ano</h2>
-      <form class="ir-data" action="<?= e(url('ir')) ?>" method="get">
-        <label for="ir-data">Ir para uma data</label>
-        <input id="ir-data" type="date" name="data" required>
-        <button type="submit" class="botao botao--contorno">Abrir</button>
-      </form>
+    <h2>Encontre uma edição pela data</h2>
+    <div class="achar">
+      <div class="calendario" id="calendario">
+        <noscript>
+          <form class="ir-data" action="<?= e(url('ir')) ?>" method="get">
+            <label for="ir-data">Ir para uma data</label>
+            <input id="ir-data" type="date" name="data" required>
+            <button type="submit" class="botao botao--contorno">Abrir</button>
+          </form>
+        </noscript>
+      </div>
+      <div>
+        <h3 class="achar__titulo">Ou escolha o ano</h3>
+        <?php require __DIR__ . '/_anos.php'; ?>
+      </div>
     </div>
-    <?php require __DIR__ . '/_anos.php'; ?>
   </section>
+  <script type="application/json" id="dados-calendario"><?= json_encode(['base' => url('edicao/'), 'datas' => $datas], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+  <script type="module" src="<?= e(asset('js/calendario.js')) ?>"></script>
 <?php endif; ?>

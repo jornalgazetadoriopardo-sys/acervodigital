@@ -12,6 +12,8 @@ require __DIR__ . '/banco.php';
 require __DIR__ . '/publico.php';
 require __DIR__ . '/admin.php';
 require __DIR__ . '/usuarios.php';
+require __DIR__ . '/push.php';
+require __DIR__ . '/avisos.php';
 require __DIR__ . '/instalador.php';
 
 function despachar(): void
@@ -39,6 +41,10 @@ function despachar(): void
         ['GET',  '#^/ir$#', 'pub_ir_data'],
         ['POST', '#^/cadastro$#', 'pub_cadastro'],
         ['POST', '#^/api/leitura$#', 'pub_api_leitura'],
+        ['GET',  '#^/manifest\.json$#', 'pub_manifesto'],
+        ['POST', '#^/api/push/inscrever$#', 'pub_push_inscrever'],
+        ['POST', '#^/api/push/sair$#', 'pub_push_sair'],
+        ['POST', '#^/api/push/evento$#', 'pub_push_evento'],
         ['GET',  '#^/privacidade$#', 'pub_privacidade'],
 
         ['GET',  '#^/admin/entrar$#', 'adm_entrar'],
@@ -60,6 +66,10 @@ function despachar(): void
         ['GET',  '#^/admin/leitores/(\d+)$#', 'adm_leitor'],
         ['POST', '#^/admin/leitores/(\d+)/excluir$#', 'adm_leitor_excluir'],
         ['POST', '#^/admin/leitores/(\d+)/bloquear$#', 'adm_leitor_bloquear'],
+        ['GET',  '#^/admin/avisos$#', 'adm_avisos'],
+        ['POST', '#^/admin/avisos$#', 'adm_aviso_criar'],
+        ['GET',  '#^/admin/avisos/(\d+)$#', 'adm_aviso'],
+        ['POST', '#^/admin/avisos/(\d+)/enviar$#', 'adm_aviso_enviar'],
         ['GET',  '#^/admin/usuarios$#', 'adm_usuarios'],
         ['POST', '#^/admin/usuarios$#', 'adm_usuario_criar'],
         ['GET',  '#^/admin/usuarios/(\d+)$#', 'adm_usuario'],

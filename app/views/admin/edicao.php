@@ -86,6 +86,25 @@
 </section>
 <?php endif; ?>
 
+<?php if (pode('avisos')): $jaAvisada = avisos_da_edicao((int) $ed['id']); $inscritos = inscritos_ativos(); ?>
+<section class="caixa" id="avisar">
+  <h2>Avisar os leitores</h2>
+  <div class="previa-aviso">
+    <img src="<?= e(asset('img/icone-192.png')) ?>" alt="" width="44" height="44">
+    <p><strong><?= e(config('nome_site')) ?></strong><br><?= e(texto_de_edicao_nova($ed)) ?></p>
+  </div>
+  <?php if ($jaAvisada): ?>
+    <p class="aviso">Os leitores já foram avisados desta edição em <?= e(date('d/m/Y H:i', strtotime($jaAvisada[0]['criado_em']))) ?>. <a href="<?= e(url('admin/avisos/' . $jaAvisada[0]['id'])) ?>">Ver os números do aviso</a></p>
+  <?php endif; ?>
+  <form method="post" action="<?= e(url('admin/avisos')) ?>" data-confirmar="<?= $jaAvisada ? 'Os leitores já foram avisados desta edição. Enviar de novo' : 'Enviar o aviso' ?> para <?= numero($inscritos) ?> aparelho(s)?">
+    <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+    <input type="hidden" name="edicao_id" value="<?= (int) $ed['id'] ?>">
+    <button type="submit" class="botao<?= $jaAvisada ? ' botao--contorno' : '' ?>"<?= $inscritos && $ed['publicada'] ? '' : ' disabled' ?>><?= $jaAvisada ? 'Avisar de novo' : 'Avisar os leitores' ?> (<?= numero($inscritos) ?> aparelho<?= $inscritos === 1 ? '' : 's' ?>)</button>
+  </form>
+  <?php if (!$inscritos): ?><p class="apoio">Ainda não há aparelhos inscritos. O botão libera quando o primeiro leitor ativar os avisos.</p><?php endif; ?>
+</section>
+<?php endif; ?>
+
 <?php if (pode('edicoes')): ?>
 <section class="caixa">
   <h2>Dados da edição</h2>

@@ -68,11 +68,13 @@ function instalar_esquema(PDO $pdo): void
 }
 
 /** Aumente este número sempre que atualizar_esquema() ganhar colunas novas. */
-const VERSAO_ESQUEMA = 3;
+const VERSAO_ESQUEMA = 4;
 
 /** Acrescenta colunas criadas em versões mais novas a um banco já instalado. */
 function atualizar_esquema(PDO $pdo): void
 {
+    // Tabelas novas: o arquivo do esquema só cria o que ainda não existe.
+    instalar_esquema($pdo);
     $novas = [
         'admins' => [
             'nome' => 'VARCHAR(120) NULL AFTER usuario',

@@ -10,6 +10,7 @@ $dataTexto = data_extenso($ed['data_publicacao'], false);
 <title><?= e("Edição de $dataTexto | $nomeSite") ?></title>
 <meta name="robots" content="noindex">
 <?php $og = previa_da_edicao($ed); require __DIR__ . '/_og.php'; ?>
+<?php require __DIR__ . '/_app.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('css/acervo.css')) ?>">
 </head>
 <body class="leitor">
@@ -95,6 +96,7 @@ $dataTexto = data_extenso($ed['data_publicacao'], false);
     <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>Compartilhar</strong> envia o link desta edição para quem você quiser.</p></li>
   </ul>
   <form method="dialog"><button type="submit" class="botao botao--largo">Entendi</button></form>
+  <?php require __DIR__ . '/_convite.php'; ?>
   <p class="dicas__rodape">Para rever estas dicas, toque no <strong>?</strong> no alto da tela.</p>
 </dialog>
 

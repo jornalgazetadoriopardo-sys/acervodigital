@@ -224,6 +224,13 @@ botao.addEventListener('click', async () => {
       link.rel = 'noopener';
       link.textContent = r.tem_texto ? 'Publicada' : 'Publicada, sem texto para a busca';
       item.celulaSituacao.append(link);
+      if (cfg.podeAvisar) {
+        const avisar = document.createElement('a');
+        avisar.href = r.link + '#avisar';
+        avisar.className = 'fila__avisar';
+        avisar.textContent = 'Avisar os leitores';
+        item.celulaSituacao.append(document.createElement('br'), avisar);
+      }
       item.remover.remove();
     } catch (erro) {
       item.estado = 'erro';

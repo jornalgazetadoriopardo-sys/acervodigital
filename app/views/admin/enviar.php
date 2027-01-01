@@ -33,6 +33,7 @@
     'parte' => url('admin/envio/parte'),
     'concluir' => url('admin/envio/concluir'),
     'csrf' => $csrf,
+    'podeAvisar' => pode('avisos'),
     'fontes' => url('assets/vendor/pdfjs/standard_fonts/'),
     'jornal' => config('nome_site'),
 ], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>

@@ -107,9 +107,34 @@ const passo = (texto) => console.log('ok  ' + texto);
   const c = await celular.newPage();
   c.on('pageerror', (e) => { throw e; });
   await c.goto(base + '/');
-  await c.getByRole('heading', { name: 'Quinta-feira, 31 de dezembro de 2026' }).waitFor();
+  // Ordem da página: logo, uma só busca, capa, data e manchete, botão de ler, edições anteriores.
+  await c.getByRole('heading', { level: 1, name: 'Réveillon na praça reúne milhares de rio-pardenses' }).waitFor();
+  await c.getByText('Quinta-feira, 31 de dezembro de 2026').waitFor();
+  assert.equal(await c.locator('input[type="search"]').count(), 1, 'uma única busca na página inicial');
+  const ordem = await c.evaluate(() => ['.marca', '#busca-vitrine', '.vitrine__capa', '.vitrine__data', '.vitrine__titulo', '.vitrine .botao', '.grade-edicoes', '#calendario']
+    .map((sel) => document.querySelector(sel).getBoundingClientRect().top + window.scrollY));
+  assert.deepEqual(ordem, [...ordem].sort((a, b) => a - b), 'ordem dos blocos no celular: ' + ordem.map(Math.round));
+  assert.equal(await c.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sem rolagem para os lados');
+  // Calendário: os dias com edição são links; os outros, não.
+  const dias = async () => (await c.locator('#calendario td a').allTextContents()).join(',');
+  await c.locator('#calendario td a').first().waitFor();
+  assert.equal(await dias(), '17,24,31');
+  assert.equal(await c.locator('#calendario .calendario__mes').inputValue(), '2026-12');
+  await c.getByRole('button', { name: 'Mês anterior com edição' }).click();
+  assert.equal(await c.locator('#calendario .calendario__mes').inputValue(), '2019-03');
+  assert.equal(await dias(), '15');
+  assert.equal(await c.locator('#calendario td a').getAttribute('href'), '/edicao/2019-03-15');
+  await c.locator('#calendario .calendario__mes').selectOption('2026-12');
+  assert.equal(await dias(), '17,24,31');
+  // Aplicativo: manifesto e serviço de avisos no ar.
+  const manifesto = await (await c.request.get(base + '/manifest.json')).json();
+  assert.equal(manifesto.display, 'standalone');
+  assert.equal((await c.request.get(base + manifesto.icons[0].src.replace(/^\//, '/'))).status(), 200);
+  assert.match((await c.request.get(base + '/sw.js')).headers()['content-type'], /javascript/);
+  await c.waitForFunction(() => navigator.serviceWorker.getRegistration().then((r) => !!r && !!r.active));
   await c.waitForLoadState('networkidle');
   await foto(c, '03-inicio-celular', { fullPage: true });
+  passo('página inicial: uma busca, capa em destaque, calendário com os dias de edição e aplicativo instalável');
 
   // Link do WhatsApp cai no cadastro.
   await c.goto(base + '/edicao/2026-12-31?o=whatsapp');
@@ -163,6 +188,7 @@ const passo = (texto) => console.log('ok  ' + texto);
   await c.getByText('Página 3 de 4').waitFor();
   await c.getByRole('button', { name: 'Página anterior' }).click();
   await c.getByText('Página 2 de 4').waitFor();
+  await c.waitForTimeout(900); // espera a rolagem suave terminar: no meio dela, "voltar" leva ao começo da página atual
   await c.getByRole('button', { name: 'Página anterior' }).click();
   await c.getByText('Página 1 de 4').waitFor();
   await c.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -266,9 +292,9 @@ const passo = (texto) => console.log('ok  ' + texto);
   assert.equal(await p.locator('.historico li').count(), 3); // abriu três edições
   await p.getByText('Celular, Android, Chrome').first().waitFor();
   const primeira = p.locator('.historico li').last(); // a mais antiga: edição de 31/12, vinda do WhatsApp
-  assert.match(await primeira.locator('summary').textContent(), /Edição de 31 dez 2026[\s\S]*veio de “whatsapp”[\s\S]*em 2 de 4 páginas/);
+  assert.match(await primeira.locator('summary').textContent(), /Edição de 31 dez 2026[\s\S]*veio de “whatsapp”[\s\S]*em [23] de 4 páginas/);
   await primeira.locator('summary').click();
-  assert.equal(await primeira.locator('tbody tr').count(), 2);
+  assert.ok([2, 3].includes(await primeira.locator('tbody tr').count())); // a página 2 entra se a passagem pelas setas durou o bastante
   await p.getByRole('heading', { name: 'O que buscou no acervo' }).waitFor();
   await p.getByRole('cell', { name: 'euclides cunha' }).waitFor();
   await foto(p, '12-painel-leitor', { fullPage: true });
@@ -428,6 +454,110 @@ const passo = (texto) => console.log('ok  ' + texto);
     passo('imagem do link: gera as que faltam, aceita enquadramento manual; PDF da edição pode ser trocado');
   }
 
+  // --- Avisos (notificações push) com um serviço de push de mentira ---
+  {
+    const http = require('node:http');
+    const crypto = require('node:crypto');
+    const bd = (sql) => require('child_process').execFileSync('mariadb', ['--default-character-set=utf8mb4', 'acervo_teste', '-N', '-e', sql]).toString().trim();
+    const b64u = (b) => Buffer.from(b).toString('base64url');
+    const recebidos = [];
+    const servico = http.createServer((req, res) => {
+      const partes = [];
+      req.on('data', (d) => partes.push(d));
+      req.on('end', () => {
+        recebidos.push({ url: req.url, cabecalhos: req.headers, corpo: Buffer.concat(partes) });
+        res.statusCode = req.url.startsWith('/sumiu') ? 410 : 201;
+        res.end();
+      });
+    });
+    await new Promise((ok) => servico.listen(8093, '127.0.0.1', ok));
+
+    // A inscrição só aceita endereços dos serviços de push dos navegadores.
+    const aparelho = crypto.createECDH('prime256v1');
+    aparelho.generateKeys();
+    const segredo = crypto.randomBytes(16);
+    const inscricao = (endpoint) => c.request.post(base + '/api/push/inscrever', { data: { endpoint, p256dh: b64u(aparelho.getPublicKey()), auth: b64u(segredo), instalado: 1 } });
+    assert.equal((await inscricao('http://127.0.0.1:8093/ok')).status(), 422);
+    assert.equal((await inscricao('https://servidor-qualquer.example/x')).status(), 422);
+    assert.equal((await inscricao('https://fcm.googleapis.com/fcm/send/teste-do-acervo')).status(), 200);
+    assert.equal((await inscricao('https://fcm.googleapis.com/fcm/send/teste-do-acervo')).status(), 200); // repetir não duplica
+    assert.equal(bd('SELECT COUNT(*) FROM push_inscricoes'), '1');
+    // O aparelho fica ligado ao leitor cadastrado naquele navegador (Maria Aparecida).
+    assert.equal(bd('SELECT l.nome FROM push_inscricoes i JOIN leitores l ON l.id = i.leitor_id'), 'Maria Aparecida');
+    // Para o teste, o aparelho passa a apontar para o serviço de mentira; um segundo aparelho "sumiu".
+    bd("UPDATE push_inscricoes SET endpoint = 'http://127.0.0.1:8093/ok', endpoint_hash = SHA2('http://127.0.0.1:8093/ok', 256)");
+    bd(`INSERT INTO push_inscricoes (endpoint, endpoint_hash, p256dh, auth, sistema, ativa, criado_em, visto_em) VALUES ('http://127.0.0.1:8093/sumiu', SHA2('sumiu', 256), '${b64u(aparelho.getPublicKey())}', '${b64u(segredo)}', 'iOS', 1, NOW(), NOW())`);
+
+    // Depois de publicar, a página da edição oferece o aviso pronto.
+    const idEd = bd("SELECT id FROM edicoes WHERE slug = '2026-12-31'");
+    await p.goto(base + '/admin/edicoes/' + idEd);
+    await p.getByText('Leia agora a edição de 31 de dezembro de 2026, que acaba de ser publicada.').waitFor();
+    p.once('dialog', (d) => d.accept());
+    await p.getByRole('button', { name: 'Avisar os leitores (2 aparelhos)' }).click();
+    await p.getByText('Envio concluído: 1 enviado(s) e 1 falha(s).').waitFor({ timeout: 30000 });
+    assert.equal(recebidos.length, 2);
+
+    // O que chegou ao serviço de push: identificação do servidor e mensagem cifrada que só o aparelho abre.
+    const pedido = recebidos.find((r) => r.url === '/ok');
+    assert.equal(pedido.cabecalhos['content-encoding'], 'aes128gcm');
+    const [, jwt, chaveServidor] = pedido.cabecalhos.authorization.match(/^vapid t=([^,]+), k=(.+)$/);
+    assert.equal(chaveServidor, bd("SELECT valor FROM ajustes WHERE chave = 'push_chave_publica'"));
+    const [cab, dados, assinatura] = jwt.split('.');
+    const publica = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200', 'hex'), Buffer.from(chaveServidor, 'base64url')]), format: 'der', type: 'spki' });
+    assert.ok(crypto.verify('sha256', Buffer.from(cab + '.' + dados), { key: publica, dsaEncoding: 'ieee-p1363' }, Buffer.from(assinatura, 'base64url')), 'assinatura do servidor confere');
+    const declarado = JSON.parse(Buffer.from(dados, 'base64url'));
+    assert.equal(declarado.aud, 'http://127.0.0.1:8093');
+    assert.ok(declarado.exp > Date.now() / 1000 && declarado.exp < Date.now() / 1000 + 86400);
+    // Decifra como o navegador faria (RFC 8291).
+    const corpo = pedido.corpo;
+    const sal = corpo.subarray(0, 16);
+    const tamChave = corpo[20];
+    const chaveEnvio = corpo.subarray(21, 21 + tamChave);
+    const cifrado = corpo.subarray(21 + tamChave);
+    const comum = aparelho.computeSecret(chaveEnvio);
+    const hkdf = (ikm, salt, info, n) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, info, n));
+    const ikm = hkdf(comum, segredo, Buffer.concat([Buffer.from('WebPush: info\0'), aparelho.getPublicKey(), chaveEnvio]), 32);
+    const decifrador = crypto.createDecipheriv('aes-128-gcm', hkdf(ikm, sal, Buffer.from('Content-Encoding: aes128gcm\0'), 16), hkdf(ikm, sal, Buffer.from('Content-Encoding: nonce\0'), 12));
+    decifrador.setAuthTag(cifrado.subarray(cifrado.length - 16));
+    const claro = Buffer.concat([decifrador.update(cifrado.subarray(0, cifrado.length - 16)), decifrador.final()]);
+    assert.equal(claro[claro.length - 1], 2);
+    const aviso = JSON.parse(claro.subarray(0, claro.length - 1).toString());
+    assert.equal(aviso.t, 'Gazeta do Rio Pardo');
+    assert.equal(aviso.c, 'Leia agora a edição de 31 de dezembro de 2026, que acaba de ser publicada.');
+    assert.equal(aviso.u, base + '/edicao/2026-12-31?o=aviso');
+
+    // O aparelho que sumiu sai da lista; o outro confirma que mostrou e depois que o leitor tocou.
+    assert.equal(bd("SELECT CONCAT(ativa, situacao) FROM push_inscricoes i JOIN notificacao_envios e ON e.inscricao_id = i.id WHERE i.endpoint LIKE '%sumiu'"), '0expirada');
+    const evento = (e, k = aviso.k) => c.request.post(base + '/api/push/evento', { data: { n: aviso.n, i: aviso.i, k, e } });
+    assert.equal((await evento('entregue', 'marca-falsa')).status(), 403);
+    assert.equal((await evento('entregue')).status(), 200);
+    await p.reload();
+    const numeros = async () => Object.fromEntries(await p.locator('#numeros-aviso [data-n]').evaluateAll((els) => els.map((el) => [el.dataset.n, el.textContent])));
+    assert.deepEqual(await numeros(), { destinatarios: '2', enviadas: '1', entregues: '1', abertas: '0', falhas: '1' });
+    assert.equal((await evento('aberta')).status(), 200);
+    await p.reload();
+    assert.deepEqual(await numeros(), { destinatarios: '2', enviadas: '1', entregues: '1', abertas: '1', falhas: '1' });
+    await p.getByRole('link', { name: 'Maria Aparecida' }).waitFor(); // quem abriu
+    await foto(p, '21-painel-aviso', { fullPage: true });
+
+    // Aviso personalizado pelo painel, e o resumo dos inscritos.
+    await p.goto(base + '/admin/avisos');
+    assert.match(await p.locator('.numeros').textContent(), /Aparelhos que recebem avisos\s*1/);
+    await p.getByLabel(/^Mensagem/).fill('Plantão: a edição especial de aniversário da cidade já está no acervo.');
+    p.once('dialog', (d) => d.accept());
+    await p.getByRole('button', { name: 'Enviar para 1 aparelho' }).click();
+    await p.getByText('Envio concluído: 1 enviado(s).').waitFor({ timeout: 30000 });
+    assert.equal(recebidos.length, 3);
+    await p.goto(base + '/admin/avisos');
+    await p.getByText('Plantão: a edição especial').waitFor();
+    await foto(p, '22-painel-avisos', { fullPage: true });
+    // Desligar os avisos no aparelho tira a inscrição da lista.
+    assert.equal((await c.request.post(base + '/api/push/sair', { data: { endpoint: 'http://127.0.0.1:8093/ok' } })).status(), 200);
+    assert.equal(bd('SELECT COUNT(*) FROM push_inscricoes WHERE ativa = 1'), '0');
+    await new Promise((ok) => servico.close(ok));
+    passo('avisos: inscrição, envio cifrado, confirmação de entrega e de abertura, aviso personalizado e números');
+  }
+
   // --- Usuários do painel e níveis de acesso ---
   await p.getByRole('link', { name: 'Usuários' }).click();
   const criar = async (nome, usuario, nivel) => {
@@ -466,6 +596,8 @@ const passo = (texto) => console.log('ok  ' + texto);
   for (const caminho of ['/admin/edicoes', '/admin/leitores', '/admin/edicoes/' + idEdicao, '/admin/conta']) assert.equal(await status(ana, caminho), 200, caminho);
   for (const caminho of ['/admin/edicoes/enviar', '/admin/leitores.csv', '/admin/usuarios', `/admin/edicoes/${idEdicao}/pdf`]) assert.equal(await status(ana, caminho), 403, caminho);
   assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/imagens`)).status(), 403);
+  assert.equal(await status(ana, '/admin/avisos'), 200);
+  assert.equal((await ana.request.post(base + '/admin/avisos', { form: { titulo: 'x', texto: 'y' } })).status(), 403);
   assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/arquivo`)).status(), 403);
   assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/excluir`)).status(), 403);
   assert.equal((await ana.request.post(base + '/admin/usuarios', { form: { usuario: 'intruso', papel: 'administrador', senha: 'uma-senha-qualquer' } })).status(), 403);
