@@ -1,6 +1,7 @@
 // Leitor de edições: mostra as páginas do PDF em rolagem contínua
 // e conta quantos segundos o leitor passa em cada página.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.js';
+import { blocosDaPagina, blocoNoPonto, frases } from './texto.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.js', import.meta.url).href;
 
@@ -12,10 +13,11 @@ const seletor = document.getElementById('ir-pagina');
 const toast = document.getElementById('toast');
 
 const ZOOMS = [1, 1.5, 2, 3];
-let zoom = 0;
+const ZOOM_MAXIMO = 5;
+let zoom = 1;
 let pdf = null;
 let paginaAtual = 1;
-const folhas = []; // { el, canvas, pronta, tarefa }
+const folhas = []; // { el, canvas, pronta, tarefa, perto, blocos }
 
 // ---------- Contagem de tempo ----------
 
@@ -135,34 +137,245 @@ seletor.addEventListener('change', () => irPara(Number(seletor.value)));
 
 // ---------- Zoom ----------
 
-function aplicarZoom(novo) {
-  const alvo = paginaAtual;
-  zoom = Math.max(0, Math.min(ZOOMS.length - 1, novo));
-  caixa.style.setProperty('--zoom', ZOOMS[zoom]);
-  rolo.classList.toggle('leitor__rolo--zoom', zoom > 0);
-  document.getElementById('zoom-menos').disabled = zoom === 0;
-  document.getElementById('zoom-mais').disabled = zoom === ZOOMS.length - 1;
+/**
+ * Muda o zoom mantendo um ponto da página no lugar.
+ * ancora: { n, fx, fy, telaX, telaY } — o ponto (fração da página n) e onde ele deve ficar na tela.
+ */
+function aplicarZoom(novo, ancora = null) {
+  if (!ancora) {
+    // Sem ponto definido: mantém o que está no meio da tela.
+    const r = folhas[paginaAtual - 1].el.getBoundingClientRect();
+    const telaX = window.innerWidth / 2;
+    const telaY = window.innerHeight / 2;
+    ancora = { n: paginaAtual, fx: (telaX - r.left) / r.width, fy: (telaY - r.top) / r.height, telaX, telaY };
+  }
+  zoom = Math.max(1, Math.min(ZOOM_MAXIMO, novo));
+  caixa.style.setProperty('--zoom', zoom);
+  rolo.classList.toggle('leitor__rolo--zoom', zoom > 1);
+  document.getElementById('zoom-menos').disabled = zoom <= 1;
+  document.getElementById('zoom-mais').disabled = zoom >= ZOOMS[ZOOMS.length - 1];
   for (const folha of folhas) {
     folha.pronta = false;
     if (folha.tarefa) folha.tarefa.cancel();
   }
-  requestAnimationFrame(() => {
-    irPara(alvo);
-    if (zoom > 0) rolo.scrollLeft = (rolo.scrollWidth - rolo.clientWidth) / 2;
-    folhas.forEach((f, i) => { if (f.perto) desenhar(i + 1); });
-  });
+  const r = folhas[ancora.n - 1].el.getBoundingClientRect();
+  rolo.scrollLeft += r.left + ancora.fx * r.width - ancora.telaX;
+  window.scrollBy(0, r.top + ancora.fy * r.height - ancora.telaY);
+  folhas.forEach((f, i) => { if (f.perto) desenhar(i + 1); });
 }
 
-document.getElementById('zoom-mais').addEventListener('click', () => aplicarZoom(zoom + 1));
-document.getElementById('zoom-menos').addEventListener('click', () => aplicarZoom(zoom - 1));
+document.getElementById('zoom-mais').addEventListener('click', () => aplicarZoom(ZOOMS.find((z) => z > zoom + 0.01) ?? zoom));
+document.getElementById('zoom-menos').addEventListener('click', () => aplicarZoom([...ZOOMS].reverse().find((z) => z < zoom - 0.01) ?? 1));
+
+// ---------- Texto da página (para aproximar a coluna e para narrar) ----------
+
+async function blocosDe(n) {
+  const folha = folhas[n - 1];
+  if (!folha.blocos) {
+    folha.blocos = pdf.getPage(n).then(blocosDaPagina).catch((erro) => { console.error(erro); return []; });
+  }
+  return folha.blocos;
+}
+
+/** Converte um ponto da tela em página e fração dentro dela. */
+function pontoNaPagina(el, x, y) {
+  const folhaEl = el.closest?.('.folha');
+  if (!folhaEl) return null;
+  const r = folhaEl.getBoundingClientRect();
+  return { n: Number(folhaEl.dataset.n), fx: (x - r.left) / r.width, fy: (y - r.top) / r.height };
+}
+
+// Toque duplo: aproxima a coluna tocada até ela ocupar a largura da tela. De novo: volta.
+async function aproximar(ponto, x, y) {
+  if (zoom > 1.01) {
+    aplicarZoom(1, { ...ponto, telaX: x, telaY: y });
+    return;
+  }
+  const bloco = blocoNoPonto(await blocosDe(ponto.n), ponto.fx, ponto.fy);
+  const larguraPagina = folhas[ponto.n - 1].el.getBoundingClientRect().width;
+  if (!bloco || bloco.x1 - bloco.x0 > 0.85) {
+    // Foto, anúncio ou um título de lado a lado: aproxima o ponto tocado.
+    aplicarZoom(2, { ...ponto, telaX: x, telaY: y });
+    return;
+  }
+  const margem = 12;
+  const largura = Math.min(window.innerWidth - margem * 2, 720); // largura confortável de leitura
+  const novo = Math.max(1.2, Math.min(ZOOM_MAXIMO, largura / ((bloco.x1 - bloco.x0) * larguraPagina)));
+  const ocupado = (bloco.x1 - bloco.x0) * larguraPagina * novo;
+  aplicarZoom(novo, { n: ponto.n, fx: bloco.x0, fy: ponto.fy, telaX: (window.innerWidth - ocupado) / 2, telaY: y });
+}
+
+let toqueAnterior = null;
+let toqueInicio = null;
+caixa.addEventListener('pointerdown', (ev) => { toqueInicio = { x: ev.clientX, y: ev.clientY, t: Date.now() }; });
+caixa.addEventListener('pointerup', (ev) => {
+  if (!ev.isPrimary || ev.button > 0 || !toqueInicio) return;
+  const parado = Math.hypot(ev.clientX - toqueInicio.x, ev.clientY - toqueInicio.y) < 12 && Date.now() - toqueInicio.t < 500;
+  toqueInicio = null;
+  if (!parado) { toqueAnterior = null; return; }
+  const ponto = pontoNaPagina(ev.target, ev.clientX, ev.clientY);
+  if (!ponto) return;
+  const agora = Date.now();
+  const duplo = toqueAnterior && agora - toqueAnterior.t < 350 && Math.hypot(ev.clientX - toqueAnterior.x, ev.clientY - toqueAnterior.y) < 40;
+  if (duplo) {
+    toqueAnterior = null;
+    clearTimeout(toqueSimples);
+    window.getSelection()?.removeAllRanges();
+    aproximar(ponto, ev.clientX, ev.clientY);
+    return;
+  }
+  toqueAnterior = { x: ev.clientX, y: ev.clientY, t: agora };
+  // Com a narração ligada, um toque simples num texto passa a ler a partir dele.
+  clearTimeout(toqueSimples);
+  if (narrador.ligado) toqueSimples = setTimeout(() => narrarDoPonto(ponto), 360);
+});
+let toqueSimples = 0;
+
+// ---------- Narração (voz do próprio aparelho) ----------
+
+const fala = window.speechSynthesis;
+const painelVoz = document.getElementById('narrador');
+const botaoOuvir = document.getElementById('ouvir');
+const botaoPausa = document.getElementById('narrador-pausa');
+const botaoRitmo = document.getElementById('narrador-ritmo');
+const RITMOS = [1, 1.25, 1.5, 0.85];
+const narrador = { ligado: false, pausado: false, n: 1, i: 0, fila: [], ritmo: 0, vez: 0, marca: null };
+
+function vozEmPortugues() {
+  const vozes = fala.getVoices().filter((v) => /^pt/i.test(v.lang));
+  return vozes.find((v) => /^pt[-_]BR/i.test(v.lang) && v.localService) || vozes.find((v) => /^pt[-_]BR/i.test(v.lang)) || vozes[0] || null;
+}
+
+function marcar(n, bloco) {
+  narrador.marca?.remove();
+  narrador.marca = null;
+  if (!bloco) return;
+  const marca = document.createElement('div');
+  marca.className = 'folha__lendo';
+  marca.style.cssText = `left:${bloco.x0 * 100}%;top:${bloco.y0 * 100}%;width:${(bloco.x1 - bloco.x0) * 100}%;height:${(bloco.y1 - bloco.y0) * 100}%`;
+  folhas[n - 1].el.append(marca);
+  narrador.marca = marca;
+  // Traz o trecho para a tela se ele estiver fora dela.
+  const r = marca.getBoundingClientRect();
+  const topo = document.querySelector('.leitor__barra').offsetHeight + 8;
+  const base = window.innerHeight - painelVoz.offsetHeight - 8;
+  if (r.top < topo || r.top > base - 60) window.scrollBy({ top: r.top - topo - 40, behavior: 'smooth' });
+  if (r.left < 0 || r.right > window.innerWidth) rolo.scrollBy({ left: r.left - 12, behavior: 'smooth' });
+}
+
+/** Lê o bloco i da página n e segue adiante, passando para a página seguinte no fim. */
+async function narrar(n, i) {
+  const vez = ++narrador.vez;
+  fala.cancel();
+  while (n <= pdf.numPages) {
+    const blocos = await blocosDe(n);
+    if (vez !== narrador.vez) return;
+    if (i < blocos.length) {
+      narrador.n = n;
+      narrador.i = i;
+      narrador.fila = frases(blocos[i].texto);
+      marcar(n, blocos[i]);
+      falarProxima(vez);
+      return;
+    }
+    n += 1;
+    i = 0;
+  }
+  pararNarracao();
+  avisar('Fim da edição');
+}
+
+function falarProxima(vez) {
+  if (vez !== narrador.vez || !narrador.ligado) return;
+  const texto = narrador.fila.shift();
+  if (texto === undefined) { narrar(narrador.n, narrador.i + 1); return; }
+  const u = new SpeechSynthesisUtterance(texto);
+  const voz = vozEmPortugues();
+  if (voz) u.voice = voz;
+  u.lang = voz?.lang || 'pt-BR';
+  u.rate = RITMOS[narrador.ritmo];
+  u.onend = () => { ultimaAtividade = Date.now(); falarProxima(vez); };
+  u.onerror = (ev) => {
+    if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+    pararNarracao();
+    avisar('Este aparelho não conseguiu narrar o texto');
+  };
+  narrador.atual = u; // sem esta referência, alguns navegadores descartam a fala antes do fim
+  ultimaAtividade = Date.now();
+  fala.speak(u);
+}
+
+async function narrarDoPonto(ponto) {
+  const blocos = await blocosDe(ponto.n);
+  const bloco = blocoNoPonto(blocos, ponto.fx, ponto.fy);
+  if (!bloco) return;
+  narrador.pausado = false;
+  botaoPausa.textContent = 'Pausar';
+  narrar(ponto.n, blocos.indexOf(bloco));
+}
+
+function pararNarracao() {
+  narrador.vez += 1;
+  narrador.ligado = false;
+  narrador.pausado = false;
+  fala?.cancel();
+  marcar(0, null);
+  painelVoz.hidden = true;
+  document.body.classList.remove('leitor--ouvindo');
+  botaoOuvir.setAttribute('aria-pressed', 'false');
+}
+
+async function comecarNarracao() {
+  narrador.ligado = true;
+  narrador.pausado = false;
+  botaoPausa.textContent = 'Pausar';
+  painelVoz.hidden = false;
+  document.body.classList.add('leitor--ouvindo');
+  botaoOuvir.setAttribute('aria-pressed', 'true');
+  // Começa pelo primeiro trecho de texto que está aparecendo na tela.
+  const n = paginaAtual;
+  const blocos = await blocosDe(n);
+  if (!blocos.length && n === pdf.numPages) {
+    pararNarracao();
+    avisar('Esta página não tem texto para narrar');
+    return;
+  }
+  const r = folhas[n - 1].el.getBoundingClientRect();
+  const topo = (document.querySelector('.leitor__barra').offsetHeight - r.top) / r.height;
+  const i = blocos.findIndex((b) => b.y1 > topo);
+  narrar(n, i < 0 ? blocos.length : i);
+}
+
+if (fala && window.SpeechSynthesisUtterance) {
+  botaoOuvir.hidden = false;
+  fala.getVoices(); // alguns navegadores só carregam a lista de vozes depois do primeiro pedido
+  botaoOuvir.addEventListener('click', () => { if (narrador.ligado) pararNarracao(); else if (pdf) comecarNarracao(); });
+  document.getElementById('narrador-parar').addEventListener('click', pararNarracao);
+  botaoPausa.addEventListener('click', () => {
+    narrador.pausado = !narrador.pausado;
+    botaoPausa.textContent = narrador.pausado ? 'Continuar' : 'Pausar';
+    if (narrador.pausado) {
+      narrador.vez += 1; // pausar pela API falha em vários celulares; para e retoma do mesmo trecho
+      fala.cancel();
+    } else {
+      narrar(narrador.n, narrador.i);
+    }
+  });
+  botaoRitmo.addEventListener('click', () => {
+    narrador.ritmo = (narrador.ritmo + 1) % RITMOS.length;
+    botaoRitmo.textContent = `Velocidade ${String(RITMOS[narrador.ritmo]).replace('.', ',')}×`;
+    if (!narrador.pausado) narrar(narrador.n, narrador.i);
+  });
+  window.addEventListener('pagehide', () => fala.cancel());
+}
 
 // ---------- Compartilhar ----------
 
-function avisar(texto) {
+function avisar(texto, tempo = 3000) {
   toast.textContent = texto;
   toast.hidden = false;
   clearTimeout(avisar.t);
-  avisar.t = setTimeout(() => { toast.hidden = true; }, 3000);
+  avisar.t = setTimeout(() => { toast.hidden = true; }, tempo);
 }
 
 document.getElementById('compartilhar').addEventListener('click', async () => {
@@ -226,6 +439,14 @@ async function abrir() {
     document.getElementById('aviso-busca')?.remove();
   }
   folhas.forEach((f) => { perto.observe(f.el); longe.observe(f.el); });
+
+  // Na primeira visita, conta ao leitor que o toque duplo aproxima a coluna.
+  try {
+    if (!localStorage.getItem('acervo_dica_toque')) {
+      localStorage.setItem('acervo_dica_toque', '1');
+      setTimeout(() => avisar('Toque duas vezes num texto para aproximar a coluna', 6000), 1200);
+    }
+  } catch { /* navegação privada: segue sem a dica */ }
 }
 
 abrir();

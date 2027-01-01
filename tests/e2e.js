@@ -253,6 +253,66 @@ const passo = (texto) => console.log('ok  ' + texto);
   await foto(p, '12-painel-leitor', { fullPage: true });
   passo('página do leitor mostra horários, aparelho, origem, tempo por página e buscas');
 
+  // --- Leitor: toque duplo aproxima a coluna; botão Ouvir narra o texto ---
+  {
+    const ctx = await navegador.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+    // O navegador de teste não tem voz: uma voz de mentira anota o que seria falado.
+    await ctx.addInitScript(() => {
+      window.falado = [];
+      window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+      Object.defineProperty(window, 'speechSynthesis', { value: {
+        getVoices: () => [{ lang: 'pt-BR', localService: true, name: 'Teste' }],
+        cancel() { clearTimeout(this.t); },
+        speak(u) { window.falado.push(u.text); this.t = setTimeout(() => u.onend && u.onend(), 30); },
+      } });
+    });
+    const m = await ctx.newPage();
+    await m.goto(base + '/edicao/2026-12-31');
+    await m.getByLabel('Nome').fill('Leitor do Celular');
+    await m.getByLabel('WhatsApp com DDD').fill('19 98888-7777');
+    await m.getByRole('checkbox').check();
+    await m.getByRole('button', { name: /Ler a edição/ }).click();
+    await m.locator('.folha[data-n="1"].folha--pronta').waitFor({ timeout: 30000 });
+    const zoomAtual = () => m.evaluate(() => Number(getComputedStyle(document.getElementById('paginas')).getPropertyValue('--zoom')));
+    const caixa = await m.locator('.folha[data-n="1"]').boundingBox();
+    // Primeira coluna de texto, na parte de baixo da capa.
+    const x = caixa.x + caixa.width * 0.15;
+    const y = caixa.y + caixa.height * 0.8;
+    await m.evaluate(() => window.scrollTo(0, 0));
+    const toqueDuplo = async (px, py) => { await m.touchscreen.tap(px, py); await m.waitForTimeout(90); await m.touchscreen.tap(px, py); await m.waitForTimeout(250); };
+    const visivel = await m.evaluate((yy) => { window.scrollBy(0, yy - 400); return window.scrollY; }, y);
+    await toqueDuplo(x, 400 + (y - 400 - visivel > 0 ? y - 400 - visivel : 0));
+    const z = await zoomAtual();
+    assert.ok(z > 3 && z <= 5, 'a coluna (1/4 da página) deve ocupar a tela: zoom ' + z);
+    await m.locator('.folha[data-n="1"].folha--pronta').waitFor();
+    await foto(m, '16-leitor-coluna-aproximada');
+    await toqueDuplo(195, 400);
+    assert.equal(await zoomAtual(), 1);
+
+    // Narração: começa do alto da página e segue em ordem de leitura.
+    await m.evaluate(() => window.scrollTo(0, 0));
+    await m.getByRole('button', { name: 'Ouvir' }).click();
+    await m.locator('.folha__lendo').waitFor();
+    await m.waitForFunction(() => window.falado.some((t) => t.includes('obras seguem dentro do cronograma')));
+    const falado = await m.evaluate(() => window.falado.join(' | '));
+    const ordem = ['GAZETA DO RIO PARDO', 'Réveillon na praça reúne milhares', 'Festa da virada teve queima de fogos', 'obras seguem dentro do cronograma'].map((t) => falado.indexOf(t));
+    assert.ok(ordem.every((v, i) => v >= 0 && (i === 0 || v > ordem[i - 1])), 'ordem de leitura: ' + ordem + ' :: ' + falado.slice(0, 300));
+    assert.ok(!/\w-\s\w/.test(falado.replace(/rio-pardenses|Quinta-feira/g, '')), 'sílabas separadas no fim da linha devem ser unidas');
+    await foto(m, '17-leitor-narrando');
+    // Pausar silencia; continuar retoma; parar fecha o painel.
+    await m.getByRole('button', { name: 'Pausar' }).click();
+    const antes = await m.evaluate(() => window.falado.length);
+    await m.waitForTimeout(200);
+    assert.equal(await m.evaluate(() => window.falado.length), antes);
+    await m.getByRole('button', { name: 'Continuar' }).click();
+    await m.waitForFunction((n) => window.falado.length > n, antes);
+    await m.getByRole('button', { name: 'Parar' }).click();
+    assert.equal(await m.locator('.folha__lendo').count(), 0);
+    assert.equal(await m.locator('#narrador').isVisible(), false);
+    await ctx.close();
+    passo('leitor aproxima a coluna com toque duplo e narra o texto em ordem de leitura');
+  }
+
   // --- Usuários do painel e níveis de acesso ---
   await p.getByRole('link', { name: 'Usuários' }).click();
   const criar = async (nome, usuario, nivel) => {

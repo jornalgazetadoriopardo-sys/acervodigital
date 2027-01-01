@@ -253,6 +253,29 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
   position: absolute; inset: 0; display: grid; place-items: center;
   color: #9da2b5; font-weight: 600;
 }
+/* Toque duplo aproxima a coluna: o navegador não deve dar o zoom dele por cima. */
+.folha { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.leitor__controles button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.leitor__controles button[hidden] { display: none; }
+.leitor__controles .leitor__ouvir[aria-pressed="true"],
+.leitor__controles .leitor__ouvir[aria-pressed="true"]:hover:not(:disabled) { background: var(--marca-texto); color: var(--tinta); border-color: var(--marca-texto); }
+.folha__lendo { position: absolute; background: rgb(255 216 74 / 0.32); outline: 2px solid #e0b400; outline-offset: 3px; border-radius: 2px; pointer-events: none; mix-blend-mode: multiply; }
+.narrador {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 12;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;
+  background: var(--tinta); color: #fff; padding: 0.6rem 0.9rem calc(0.6rem + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 18px rgb(0 0 0 / 0.4);
+}
+.narrador[hidden] { display: none; }
+.narrador__dica { margin: 0; font-size: 0.92rem; color: #d6d9e6; }
+.narrador__botoes { display: flex; gap: 0.4rem; margin-left: auto; }
+.narrador button {
+  background: #2a3050; color: #fff; border: 1px solid #555d85; border-radius: var(--raio);
+  min-height: 2.6rem; padding: 0 0.85rem; cursor: pointer; font-weight: 600; font: inherit; font-weight: 600;
+}
+.narrador button:hover { background: var(--marca); }
+.leitor--ouvindo .leitor__rolo { padding-bottom: 8rem; }
+.leitor--ouvindo .leitor__toast { bottom: 9rem; }
 .leitor__estado { color: #e1e4ee; text-align: center; padding: 4rem 1rem; margin: 0; }
 .leitor__estado--erro { color: #fff; font-weight: 600; }
 .leitor__toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #fff; color: var(--tinta); padding: 0.6rem 1.1rem; border-radius: 999px; font-weight: 600; box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); margin: 0; }
@@ -268,7 +291,9 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
   .grade-edicoes { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 1.4rem 1rem; }
 }
 @media (max-width: 36rem) {
-  .leitor__titulo, .leitor__voltar span { display: none; }
+  .leitor__titulo, .leitor__voltar span, .leitor__controles button span { display: none; }
+  .leitor__pagina span[aria-hidden] { display: none; }
+  .leitor__controles { gap: 0.3rem; }
   .leitor__barra { padding-inline: 0.5rem; }
   .leitor__pagina { margin-right: 0; }
   .ir-data input { flex: 1; }
