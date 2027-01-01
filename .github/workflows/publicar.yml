@@ -36,7 +36,9 @@ jobs:
             exit 0
           fi
           # Aceita o endereço mesmo se vier com "ftp://", porta, pasta ou espaços: fica só o nome do servidor.
-          LIMPO=$(printf '%s' "$SERVIDOR" | tr -d '[:space:]' | sed -E 's#^[a-zA-Z]+://##; s#^[^@/]*@##; s#[/:].*$##')
+          LIMPO=$(printf '%s' "$SERVIDOR" | tr -d '[:space:]' | sed -E 's#^[a-zA-Z]+://##; s#^[^@/]*@##; s#[/:].*$##' | tr -cd 'A-Za-z0-9.-')
+          # Formato do endereço, sem revelar o nome: letras viram "a" e números viram "9".
+          FORMATO=$(printf '%s' "$SERVIDOR" | sed -E 's/[A-Za-z]/a/g; s/[0-9]/9/g; s/[[:space:]]/_/g' | cut -c1-80)
           echo "::add-mask::$LIMPO"
           if [ "$LIMPO" != "$SERVIDOR" ]; then
             echo "::warning::O FTP_SERVER tinha algo além do nome do servidor (ftp://, porta, pasta ou espaço). Usei só o nome. Vale corrigir o cadastro."
@@ -46,7 +48,7 @@ jobs:
             *) echo "::error::O FTP_SERVER não parece um endereço de servidor (falta o ponto, como em ftp.exemplo.com). Use o 'FTP Hostname' do painel da hospedagem."; exit 1 ;;
           esac
           if ! getent hosts "$LIMPO" > /dev/null; then
-            echo "::error::O endereço em FTP_SERVER não existe na internet. Confira letra por letra o 'FTP Hostname' do painel da hospedagem (não é o usuário nem o endereço do painel)."
+            echo "::error::O endereço em FTP_SERVER não existe na internet. Confira letra por letra o 'FTP Hostname' do painel da hospedagem (não é o usuário nem o endereço do painel). Formato do que está cadastrado (a = letra, 9 = número, _ = espaço): $FORMATO"
             exit 1
           fi
           echo "FTP_HOST=$LIMPO" >> "$GITHUB_ENV"
