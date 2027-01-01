@@ -1,0 +1,58 @@
+# Envia o sistema para a hospedagem por FTP a cada alteração no ramo main.
+# Só copia os arquivos do repositório: config.php, PDFs, capas e o banco de dados
+# que já estão no servidor não são alterados nem apagados.
+#
+# Cadastre em Settings > Secrets and variables > Actions:
+#   Secrets:   FTP_SERVER (endereço), FTP_USERNAME (usuário), FTP_PASSWORD (senha)
+#   Variables: FTP_DIR (pasta do sistema no servidor, terminando em "/", ex.: htdocs/)
+#              FTP_PROTOCOL (opcional: "ftps", o padrão, ou "ftp" se a hospedagem não aceitar conexão segura)
+name: Publicar no servidor
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir se o acesso FTP foi cadastrado
+        id: acesso
+        env:
+          SERVIDOR: ${{ secrets.FTP_SERVER }}
+          USUARIO: ${{ secrets.FTP_USERNAME }}
+          SENHA: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -n "$SERVIDOR" ] && [ -n "$USUARIO" ] && [ -n "$SENHA" ]; then
+            echo "pronto=sim" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Nada foi publicado: cadastre FTP_SERVER, FTP_USERNAME e FTP_PASSWORD em Settings > Secrets and variables > Actions."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.acesso.outputs.pronto == 'sim'
+
+      - name: Enviar arquivos
+        if: steps.acesso.outputs.pronto == 'sim'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          server-dir: ${{ vars.FTP_DIR || './' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            tests/**
+            docs/**
+            README.md

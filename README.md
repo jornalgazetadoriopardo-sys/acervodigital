@@ -25,6 +25,19 @@ O desenho completo do sistema está em [docs/mapeamento.md](docs/mapeamento.md).
 
 Ative HTTPS: o cadastro trafega nome e telefone dos leitores.
 
+## Atualização automática
+
+Cada alteração no ramo `main` é enviada ao servidor por FTP pelo GitHub Actions
+(`.github/workflows/publicar.yml`). O envio não mexe no `config.php`, na pasta
+`storage/` nem no banco. Cadastre em *Settings › Secrets and variables › Actions*:
+
+- Secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`
+- Variables: `FTP_DIR` (pasta do sistema no servidor, terminando em `/`, por exemplo `htdocs/`)
+  e, se a hospedagem não aceitar conexão segura, `FTP_PROTOCOL` com o valor `ftp`
+
+Depois de uma atualização, saia e entre de novo em `/admin`: é no login que o banco
+recebe colunas novas.
+
 ## Estrutura
 
 ```
