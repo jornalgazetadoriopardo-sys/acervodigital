@@ -153,6 +153,19 @@ const passo = (texto) => console.log('ok  ' + texto);
   await c.getByRole('button', { name: 'Dicas de uso' }).click();
   await c.getByRole('button', { name: 'Entendi' }).click();
   assert.equal(await c.locator('.folha').count(), 4);
+  // Setas de passar e voltar a página.
+  await c.getByText('Página 1 de 4').waitFor();
+  assert.equal(await c.getByRole('button', { name: 'Página anterior' }).isDisabled(), true);
+  await c.getByRole('button', { name: 'Próxima página' }).click();
+  await c.getByText('Página 2 de 4').waitFor();
+  assert.equal(await c.locator('#ir-pagina').inputValue(), '2');
+  await c.getByRole('button', { name: 'Próxima página' }).click();
+  await c.getByText('Página 3 de 4').waitFor();
+  await c.getByRole('button', { name: 'Página anterior' }).click();
+  await c.getByText('Página 2 de 4').waitFor();
+  await c.getByRole('button', { name: 'Página anterior' }).click();
+  await c.getByText('Página 1 de 4').waitFor();
+  await c.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await c.waitForTimeout(3500); // lê a página 1
   await foto(c, '05-leitor-celular');
   await c.locator('#ir-pagina').selectOption('3');

@@ -118,8 +118,40 @@ function descobrirPaginaAtual() {
   if (melhor !== paginaAtual) {
     paginaAtual = melhor;
     seletor.value = String(melhor);
+    mostrarPagina();
   }
 }
+
+// ---------- Passar e voltar a página ----------
+
+const passador = document.getElementById('passador');
+const botaoAnterior = document.getElementById('pagina-anterior');
+const botaoSeguinte = document.getElementById('pagina-seguinte');
+
+function mostrarPagina() {
+  if (!pdf) return;
+  document.getElementById('passador-texto').textContent = `Página ${paginaAtual} de ${pdf.numPages}`;
+  botaoAnterior.disabled = paginaAtual <= 1;
+  botaoSeguinte.disabled = paginaAtual >= pdf.numPages;
+}
+
+function passar(delta) {
+  const alvo = Math.min(Math.max(1, paginaAtual + delta), pdf.numPages);
+  if (alvo === paginaAtual && delta > 0) return;
+  // Voltar no meio de uma página leva primeiro ao começo dela.
+  const topo = folhas[paginaAtual - 1].el.getBoundingClientRect().top;
+  const barra = document.querySelector('.leitor__barra').offsetHeight;
+  irPara(delta < 0 && topo < barra - 40 ? paginaAtual : alvo, true);
+}
+
+botaoAnterior.addEventListener('click', () => passar(-1));
+botaoSeguinte.addEventListener('click', () => passar(1));
+// No computador: setas para os lados e PageUp/PageDown passam a página.
+window.addEventListener('keydown', (ev) => {
+  if (!pdf || ev.altKey || ev.ctrlKey || ev.metaKey || /^(SELECT|INPUT|TEXTAREA)$/.test(ev.target.tagName) || document.getElementById('dicas').open) return;
+  if (ev.key === 'ArrowRight' || ev.key === 'PageDown') { ev.preventDefault(); passar(1); }
+  if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') { ev.preventDefault(); passar(-1); }
+});
 
 let quadro = 0;
 window.addEventListener('scroll', () => {
@@ -577,12 +609,15 @@ async function abrir() {
   caixa.append(partes);
   estado.hidden = true;
   seletor.disabled = false;
+  passador.hidden = false;
+  mostrarPagina();
 
   const inicial = Math.min(Math.max(1, cfg.paginaInicial), pdf.numPages);
   if (inicial > 1) {
     irPara(inicial);
     paginaAtual = inicial;
     seletor.value = String(inicial);
+    mostrarPagina();
   } else {
     document.getElementById('aviso-busca')?.remove();
   }

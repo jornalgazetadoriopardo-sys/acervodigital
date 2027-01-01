@@ -295,6 +295,23 @@ mark { background: var(--marca-texto); color: inherit; padding: 0.05em 0.15em; b
 .dicas__lista svg { width: 2.4rem; height: 2.4rem; padding: 0.55rem; border-radius: 50%; background: #eef0f9; color: var(--marca-escura); }
 .dicas__lista p { margin: 0; font-size: 0.97rem; line-height: 1.4; }
 .dicas__rodape { margin: 0.8rem 0 0; font-size: 0.88rem; color: var(--apoio, #5b6079); text-align: center; }
+.passador {
+  position: fixed; left: 50%; bottom: calc(0.8rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 11;
+  display: flex; align-items: center; gap: 0.2rem; white-space: nowrap;
+  background: rgb(23 27 46 / 0.94); color: #fff; border: 1px solid #555d85; border-radius: 999px; padding: 0.25rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.45); font-weight: 600; font-size: 0.95rem;
+}
+.passador[hidden] { display: none; }
+.passador span { padding: 0 0.5rem; min-width: 8.2rem; text-align: center; }
+.passador button {
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%;
+  background: #2a3050; color: #fff; border: 0; cursor: pointer;
+}
+.passador button:hover:not(:disabled) { background: var(--marca); }
+.passador button:disabled { opacity: 0.35; cursor: default; }
+.leitor--ouvindo .passador { display: none; }
+.leitor__rolo { padding-bottom: 6rem; }
+.leitor__toast { bottom: 5.2rem; }
 .leitor--ouvindo .leitor__rolo { padding-bottom: 8rem; }
 .leitor--ouvindo .leitor__toast { bottom: 9rem; }
 .leitor__estado { color: #e1e4ee; text-align: center; padding: 4rem 1rem; margin: 0; }

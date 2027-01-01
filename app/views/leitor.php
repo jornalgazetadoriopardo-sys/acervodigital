@@ -52,6 +52,16 @@ $dataTexto = data_extenso($ed['data_publicacao'], false);
   <div class="leitor__paginas" id="paginas"></div>
 </main>
 
+<nav class="passador" id="passador" aria-label="Passar as páginas" hidden>
+  <button type="button" id="pagina-anterior" aria-label="Página anterior">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <span id="passador-texto" aria-live="polite">Página 1 de <?= (int) $ed['paginas'] ?></span>
+  <button type="button" id="pagina-seguinte" aria-label="Próxima página">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+</nav>
+
 <div class="narrador" id="narrador" role="region" aria-label="Narração" hidden>
   <p class="narrador__dica">Lendo em voz alta. Toque em outro texto para ouvir a partir dele.</p>
   <div class="narrador__botoes">
@@ -81,7 +91,7 @@ $dataTexto = data_extenso($ed['data_publicacao'], false);
     <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v14m0 0l-5-5m5 5l5-5M6 21h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>Rolagem automática:</strong> a página desce sozinha, com pausa e ajuste de velocidade.</p></li>
     <li id="dica-ouvir"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>Ouvir:</strong> o aparelho lê o texto em voz alta. Toque em outro trecho para ouvir a partir dele.</p></li>
     <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>QR codes viram botão:</strong> quando a página tem um código com link, toque no botão sobre ele para abrir.</p></li>
-    <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h6M9 13h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>Ir para uma página</strong> pelo número, no alto da tela, e usar <strong>+</strong> e <strong>−</strong> para o zoom.</p></li>
+    <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h6M9 13h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>Passar as páginas</strong> pelas setas no pé da tela, ou escolher o número no alto. Os botões <strong>+</strong> e <strong>−</strong> mudam o zoom.</p></li>
     <li><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p><strong>Compartilhar</strong> envia o link desta edição para quem você quiser.</p></li>
   </ul>
   <form method="dialog"><button type="submit" class="botao botao--largo">Entendi</button></form>
