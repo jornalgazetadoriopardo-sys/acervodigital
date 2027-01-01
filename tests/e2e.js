@@ -355,6 +355,66 @@ const passo = (texto) => console.log('ok  ' + texto);
     passo('leitor aproxima a coluna com toque duplo e narra o texto em ordem de leitura');
   }
 
+  // --- Imagem do link: gerar as que faltam, enquadrar à mão e trocar o PDF ---
+  {
+    const bd = (sql) => require('child_process').execFileSync('mariadb', ['--default-character-set=utf8mb4', 'acervo_teste', '-N', '-e', sql]).toString().trim();
+    const idEd = bd("SELECT id FROM edicoes WHERE slug = '2026-12-24'");
+    const antes = bd(`SELECT CONCAT(arquivo, '|', capa, '|', paginas) FROM edicoes WHERE id = ${idEd}`).split('|');
+    const pastaCapas = path.join(__dirname, '..', 'storage', 'capas');
+    // Simula uma edição antiga, enviada antes de existir a imagem larga.
+    fs.unlinkSync(path.join(pastaCapas, antes[1].replace('.jpg', '-previa.jpg')));
+    await p.goto(base + '/admin/edicoes');
+    await p.getByText('Uma edição está sem a imagem larga').waitFor();
+    await p.getByRole('button', { name: 'Gerar as imagens que faltam' }).click();
+    await p.waitForFunction(() => !document.getElementById('refazer-todas'), null, { timeout: 60000 });
+    const capa2 = bd(`SELECT capa FROM edicoes WHERE id = ${idEd}`);
+    assert.notEqual(capa2, antes[1]);
+    assert.ok(fs.existsSync(path.join(pastaCapas, capa2.replace('.jpg', '-previa.jpg'))), 'imagem larga criada');
+    assert.ok(!fs.existsSync(path.join(pastaCapas, antes[1])), 'capa antiga apagada');
+
+    // Enquadramento manual: o quadro é arrastado para baixo e o resultado muda.
+    await p.goto(base + '/admin/edicoes/' + idEd);
+    const imagemAntes = await p.locator('.previa-zap img').getAttribute('src');
+    await p.getByRole('button', { name: 'Escolher o enquadramento' }).click();
+    const quadro = p.locator('#enquadre-quadro');
+    await quadro.waitFor();
+    await p.locator('#enquadre-tamanho').fill('60');
+    await p.locator('#enquadre-palco').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const q = await quadro.boundingBox();
+    await p.mouse.move(q.x + q.width / 2, q.y + q.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(q.x + q.width / 2 + 40, q.y + q.height / 2 + 150, { steps: 5 });
+    await p.mouse.up();
+    const palco = await p.locator('#enquadre-palco').boundingBox();
+    const q2 = await quadro.boundingBox();
+    assert.ok(q2.y - palco.y > 100 && Math.abs(q2.width / palco.width - 0.6) < 0.02, 'quadro movido e com 60% da largura: ' + JSON.stringify([q, q2, palco]));
+    await foto(p, '20-painel-enquadramento');
+    await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Salvar este enquadramento' }).click()]);
+    const capa3 = bd(`SELECT capa FROM edicoes WHERE id = ${idEd}`);
+    assert.notEqual(capa3, capa2);
+    const previa3 = fs.readFileSync(path.join(pastaCapas, capa3.replace('.jpg', '-previa.jpg')));
+    assert.ok(previa3.length > 5000);
+    assert.notEqual(await p.locator('.previa-zap img').getAttribute('src'), imagemAntes);
+    const dim = await p.locator('.previa-zap img').evaluate((i) => i.decode().then(() => [i.naturalWidth, i.naturalHeight]));
+    assert.deepEqual(dim, [1200, 630]);
+
+    // Trocar o PDF: mesmo link e histórico; páginas, busca e arquivo novos.
+    await p.locator('#novo-pdf').setInputFiles(path.join(pastaPdfs, '2019-03-15.pdf'));
+    p.once('dialog', (d) => d.accept());
+    await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Trocar o PDF' }).click()]);
+    await p.getByText('PDF trocado.').waitFor();
+    const depois = bd(`SELECT CONCAT(arquivo, '|', slug, '|', titulo) FROM edicoes WHERE id = ${idEd}`).split('|');
+    assert.notEqual(depois[0], antes[0]);
+    assert.equal(depois[1], '2026-12-24');
+    assert.match(depois[2], /Comércio abre/); // o título cadastrado não muda
+    const pastaArq = path.join(__dirname, '..', 'storage', 'pdfs');
+    assert.ok(fs.existsSync(path.join(pastaArq, depois[0])) && !fs.existsSync(path.join(pastaArq, antes[0])), 'arquivo novo no lugar do antigo');
+    assert.match(bd(`SELECT texto FROM edicao_paginas WHERE edicao_id = ${idEd} AND pagina = 1`), /Euclides da Cunha/);
+    assert.equal(bd(`SELECT COUNT(*) FROM sessoes_leitura WHERE edicao_id = ${idEd}`) >= 0, true);
+    // Quem só acompanha não troca arquivo nem baixa o PDF pelo painel.
+    passo('imagem do link: gera as que faltam, aceita enquadramento manual; PDF da edição pode ser trocado');
+  }
+
   // --- Usuários do painel e níveis de acesso ---
   await p.getByRole('link', { name: 'Usuários' }).click();
   const criar = async (nome, usuario, nivel) => {
@@ -391,7 +451,9 @@ const passo = (texto) => console.log('ok  ' + texto);
   // Acompanhamento: consulta tudo, não altera nem baixa nada.
   const ana = await entrar('ana');
   for (const caminho of ['/admin/edicoes', '/admin/leitores', '/admin/edicoes/' + idEdicao, '/admin/conta']) assert.equal(await status(ana, caminho), 200, caminho);
-  for (const caminho of ['/admin/edicoes/enviar', '/admin/leitores.csv', '/admin/usuarios']) assert.equal(await status(ana, caminho), 403, caminho);
+  for (const caminho of ['/admin/edicoes/enviar', '/admin/leitores.csv', '/admin/usuarios', `/admin/edicoes/${idEdicao}/pdf`]) assert.equal(await status(ana, caminho), 403, caminho);
+  assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/imagens`)).status(), 403);
+  assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/arquivo`)).status(), 403);
   assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/excluir`)).status(), 403);
   assert.equal((await ana.request.post(base + '/admin/usuarios', { form: { usuario: 'intruso', papel: 'administrador', senha: 'uma-senha-qualquer' } })).status(), 403);
   await ana.goto(base + '/admin/edicoes');

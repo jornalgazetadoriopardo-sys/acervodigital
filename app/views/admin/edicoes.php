@@ -4,6 +4,21 @@
 </div>
 <?php if ($mensagem): ?><p class="aviso" role="status"><?= e($mensagem) ?></p><?php endif; ?>
 
+<?php if (!empty($semImagem)): ?>
+<p class="aviso"><?= count($semImagem) === 1 ? 'Uma edição está' : count($semImagem) . ' edições estão' ?> sem a imagem larga que aparece no link do WhatsApp.
+  <button type="button" class="botao botao--contorno" id="refazer-todas">Gerar as imagens que faltam</button>
+  <span id="estado-todas" role="status"></span></p>
+<script type="application/json" id="dados-edicao"><?= json_encode([
+    'base' => url('admin/edicoes'),
+    'parte' => url('admin/envio/parte'),
+    'csrf' => $csrf,
+    'fontes' => asset('vendor/pdfjs/standard_fonts/'),
+    'jornal' => config('nome_site'),
+    'semImagem' => $semImagem,
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="module" src="<?= e(asset('js/edicao.js')) ?>"></script>
+<?php endif; ?>
+
 <?php if ($anos): ?>
 <nav class="filtro-anos" aria-label="Filtrar por ano">
   <a href="<?= e(url('admin/edicoes')) ?>"<?= $ano ? '' : ' aria-current="page"' ?>>Todos os anos</a>

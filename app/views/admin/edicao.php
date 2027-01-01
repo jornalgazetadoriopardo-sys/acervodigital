@@ -101,6 +101,37 @@
   <p class="apoio"><?= (int) $ed['paginas'] ?> páginas, <?= e(tamanho_legivel((int) $ed['tamanho_bytes'])) ?>. Enviada em <?= e(date('d/m/Y H:i', strtotime($ed['criado_em']))) ?>.</p>
 </section>
 
+<section class="caixa">
+  <h2>Arquivo e imagens</h2>
+  <h3>Capa e imagem do link</h3>
+  <p>A imagem larga é a que aparece quando o link é enviado no WhatsApp. Você pode escolher qual trecho da capa entra nela ou deixar o sistema pegar o alto da página.<?= arquivo_previa($ed) ? '' : ' <strong>Esta edição ainda não tem a imagem larga.</strong>' ?> Se o título, a descrição ou o número estiverem em branco, são preenchidos com a leitura da capa.</p>
+  <p class="botoes-linha">
+    <button type="button" class="botao botao--contorno" id="abrir-enquadre">Escolher o enquadramento</button>
+    <button type="button" class="botao botao--contorno" id="refazer-imagens">Gerar automaticamente (alto da capa)</button>
+    <span class="apoio" id="estado-imagens" role="status"></span>
+  </p>
+  <div class="enquadre" id="enquadre" hidden>
+    <p>Arraste o quadro amarelo para o trecho da capa que deve aparecer no link. Use o controle de tamanho para pegar mais ou menos da página.</p>
+    <div class="enquadre__palco" id="enquadre-palco">
+      <canvas id="enquadre-capa"></canvas>
+      <div class="enquadre__quadro" id="enquadre-quadro" tabindex="0" role="group" aria-label="Quadro da imagem do link. Use as setas do teclado para mover."></div>
+    </div>
+    <label class="campo enquadre__tamanho"><span class="campo__nome">Tamanho do quadro</span><input type="range" id="enquadre-tamanho" min="25" max="100" value="100"></label>
+    <p class="botoes-linha">
+      <button type="button" class="botao" id="enquadre-salvar">Salvar este enquadramento</button>
+      <button type="button" class="botao botao--contorno" id="enquadre-cancelar">Cancelar</button>
+    </p>
+  </div>
+
+  <h3>Trocar o arquivo PDF</h3>
+  <p>Use quando a edição foi enviada com o arquivo errado ou saiu uma versão corrigida. O link, a data, o título e o histórico de leitura continuam os mesmos; o texto da busca e as imagens são refeitos com o arquivo novo.</p>
+  <form id="trocar-pdf" class="form-linha">
+    <label class="campo campo--cresce"><span class="campo__nome">Arquivo PDF novo</span><input type="file" id="novo-pdf" accept="application/pdf,.pdf" required></label>
+    <button type="submit" class="botao botao--contorno">Trocar o PDF</button>
+  </form>
+  <p class="apoio" id="estado-troca" role="status"></p>
+</section>
+
 <section class="caixa caixa--perigo">
   <h2>Excluir esta edição</h2>
   <p>Apaga o PDF, o texto da busca e todo o histórico de leitura desta edição. Não dá para desfazer.</p>
@@ -109,6 +140,15 @@
     <button type="submit" class="botao botao--perigo">Excluir edição</button>
   </form>
 </section>
+<script type="application/json" id="dados-edicao"><?= json_encode([
+    'base' => url('admin/edicoes'),
+    'parte' => url('admin/envio/parte'),
+    'csrf' => $csrf,
+    'fontes' => asset('vendor/pdfjs/standard_fonts/'),
+    'jornal' => config('nome_site'),
+    'id' => (int) $ed['id'],
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="module" src="<?= e(asset('js/edicao.js')) ?>"></script>
 <?php endif; ?>
 <script>
 document.getElementById('copiar-link').addEventListener('click', async (ev) => {

@@ -274,8 +274,16 @@ function adm_edicoes(): void
         $params
     )->fetchAll();
     $totalEdicoes = (int) valor('SELECT COUNT(*) FROM edicoes');
+    $semImagem = [];
+    if (pode('edicoes')) {
+        foreach (q('SELECT id, slug, capa, data_publicacao FROM edicoes ORDER BY data_publicacao DESC')->fetchAll() as $e) {
+            if (arquivo_previa($e) === null) {
+                $semImagem[] = ['id' => (int) $e['id'], 'data' => data_curta($e['data_publicacao'])];
+            }
+        }
+    }
     $anos = q('SELECT YEAR(data_publicacao) AS ano, COUNT(*) AS total FROM edicoes GROUP BY ano ORDER BY ano DESC')->fetchAll();
-    adm_view('edicoes', compact('edicoes', 'anos', 'ano', 'ordem', 'totalEdicoes') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
+    adm_view('edicoes', compact('edicoes', 'anos', 'ano', 'ordem', 'totalEdicoes', 'semImagem') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
 }
 
 function adm_enviar(): void
@@ -502,6 +510,141 @@ function adm_edicao_salvar(string $id): void
     ]);
     mensagem($slug !== $ed['slug'] ? 'Edição salva. Como a data mudou, o link da edição também mudou.' : 'Edição salva.');
     redirecionar(url('admin/edicoes/' . $ed['id']));
+}
+
+/** Nome do recorte largo (imagem do link) que acompanha uma capa. */
+function nome_da_previa(string $capa): string
+{
+    return preg_replace('/\.jpg$/', '-previa.jpg', $capa);
+}
+
+/**
+ * Guarda a capa e o recorte largo enviados pelo navegador, com nome novo
+ * (assim o WhatsApp e os navegadores não ficam com a imagem antiga guardada).
+ * Devolve o nome da capa nova, ou null se não veio uma imagem válida.
+ */
+function guardar_imagens(string $slug, string $sufixo): ?string
+{
+    $valida = fn(string $campo, int $limite): bool => isset($_FILES[$campo]) && $_FILES[$campo]['error'] === UPLOAD_ERR_OK
+        && $_FILES[$campo]['size'] < $limite && (@getimagesize($_FILES[$campo]['tmp_name'])[2] ?? 0) === IMAGETYPE_JPEG;
+    if (!$valida('capa', 3_000_000)) {
+        return null;
+    }
+    if (!is_dir(ARMAZENAMENTO . '/capas') && !@mkdir(ARMAZENAMENTO . '/capas', 0775, true)) {
+        return null;
+    }
+    $capa = "$slug-$sufixo.jpg";
+    if (!move_uploaded_file($_FILES['capa']['tmp_name'], ARMAZENAMENTO . '/capas/' . $capa)) {
+        return null;
+    }
+    if ($valida('previa', 1_000_000)) {
+        move_uploaded_file($_FILES['previa']['tmp_name'], ARMAZENAMENTO . '/capas/' . nome_da_previa($capa));
+    }
+    return $capa;
+}
+
+function apagar_imagens(?string $capa): void
+{
+    if ($capa) {
+        @unlink(ARMAZENAMENTO . '/capas/' . basename($capa));
+        @unlink(ARMAZENAMENTO . '/capas/' . nome_da_previa(basename($capa)));
+    }
+}
+
+/** O PDF de uma edição para o painel (o navegador relê o arquivo para refazer as imagens). */
+function adm_edicao_pdf(string $id): void
+{
+    exigir_admin(false, 'edicoes');
+    $ed = linha('SELECT arquivo FROM edicoes WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+    enviar_arquivo(ARMAZENAMENTO . '/pdfs/' . basename($ed['arquivo']), 'application/pdf', 'private, no-store');
+}
+
+/** Refaz a capa e a imagem do link de uma edição já enviada; completa título, descrição e número se estiverem em branco. */
+function adm_edicao_imagens(string $id): void
+{
+    exigir_admin(true, 'edicoes');
+    conferir_csrf();
+    $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? json_resposta(['erro' => 'Edição não encontrada.'], 404);
+    $capa = guardar_imagens($ed['slug'], bin2hex(random_bytes(4)));
+    if (!$capa) {
+        json_resposta(['erro' => 'A imagem não chegou ao servidor ou a pasta storage/capas não aceita gravação.'], 422);
+    }
+    $limpo = fn(string $campo, int $max): ?string => trim(mb_substr((string) ($_POST[$campo] ?? ''), 0, $max)) ?: null;
+    $numero = preg_match('/^\d{1,6}$/', (string) ($_POST['numero'] ?? '')) ? (int) $_POST['numero'] : null;
+    q('UPDATE edicoes SET capa = ?, titulo = COALESCE(titulo, ?), descricao = COALESCE(descricao, ?), numero = COALESCE(numero, ?) WHERE id = ?', [
+        $capa, $limpo('titulo', 200), $limpo('descricao', 300), $numero, $ed['id'],
+    ]);
+    apagar_imagens($ed['capa']);
+    json_resposta(['ok' => true]);
+}
+
+/** Troca o PDF de uma edição, mantendo link, data, título e todo o histórico de leitura. */
+function adm_edicao_arquivo(string $id): void
+{
+    exigir_admin(true, 'edicoes');
+    conferir_csrf();
+    $envio = (string) ($_POST['id'] ?? '');
+    if (!preg_match('/^[a-f0-9]{32}$/', $envio) || !is_file(caminho_parte($envio))) {
+        json_resposta(['erro' => 'O arquivo não chegou ao servidor. Envie de novo.'], 400);
+    }
+    $temp = caminho_parte($envio);
+    $falhar = function (string $msg, int $status = 422) use ($temp): never {
+        @unlink($temp);
+        json_resposta(['erro' => $msg], $status);
+    };
+    $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? $falhar('Edição não encontrada.', 404);
+    if ((int) ($_POST['tamanho'] ?? 0) !== filesize($temp)) {
+        $falhar('O arquivo chegou incompleto. Envie de novo.');
+    }
+    if (file_get_contents($temp, false, null, 0, 5) !== '%PDF-') {
+        $falhar('O arquivo não é um PDF.');
+    }
+    $textos = json_decode((string) ($_POST['textos'] ?? '[]'), true);
+    if (!is_array($textos) || count($textos) > 600) {
+        $falhar('Texto das páginas inválido.');
+    }
+    $paginas = max(1, min(600, (int) ($_POST['paginas'] ?? count($textos))));
+
+    $sufixo = bin2hex(random_bytes(4));
+    $arquivo = $ed['slug'] . "-$sufixo.pdf";
+    if (!rename($temp, ARMAZENAMENTO . '/pdfs/' . $arquivo)) {
+        $falhar('Não foi possível guardar o PDF em storage/pdfs.', 500);
+    }
+    $capa = guardar_imagens($ed['slug'], $sufixo);
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        q('DELETE FROM edicao_paginas WHERE edicao_id = ?', [$ed['id']]);
+        $temTexto = 0;
+        $st = $pdo->prepare('INSERT INTO edicao_paginas (edicao_id, pagina, texto) VALUES (?, ?, ?)');
+        foreach (array_values($textos) as $i => $texto) {
+            $texto = trim(mb_substr((string) $texto, 0, 200000));
+            if ($i < $paginas && $texto !== '') {
+                $st->execute([$ed['id'], $i + 1, $texto]);
+                if (mb_strlen($texto) > 80) {
+                    $temTexto = 1;
+                }
+            }
+        }
+        q('UPDATE edicoes SET arquivo = ?, capa = ?, paginas = ?, tamanho_bytes = ?, tem_texto = ? WHERE id = ?', [
+            $arquivo, $capa ?? $ed['capa'], $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), $temTexto, $ed['id'],
+        ]);
+        $pdo->commit();
+    } catch (Throwable $erro) {
+        $pdo->rollBack();
+        @unlink(ARMAZENAMENTO . '/pdfs/' . $arquivo);
+        apagar_imagens($capa);
+        error_log('Acervo: falha ao trocar o PDF: ' . $erro->getMessage());
+        json_resposta(['erro' => 'Não foi possível gravar a troca no banco de dados. A edição ficou como estava.'], 500);
+    }
+    // Só depois de tudo gravado o arquivo antigo é apagado.
+    @unlink(ARMAZENAMENTO . '/pdfs/' . basename($ed['arquivo']));
+    if ($capa) {
+        apagar_imagens($ed['capa']);
+    }
+    mensagem('PDF trocado. O link, os dados e o histórico de leitura da edição foram mantidos.');
+    json_resposta(['ok' => true, 'paginas' => $paginas]);
 }
 
 function adm_edicao_excluir(string $id): void
