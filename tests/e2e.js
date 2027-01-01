@@ -41,6 +41,37 @@ const passo = (texto) => console.log('ok  ' + texto);
   await p.getByRole('heading', { name: 'Resumo' }).waitFor();
   passo('login recusa senha errada e aceita a certa');
 
+  // --- Leitura automática da capa (funções de public/assets/js/capa.js, rodando no navegador) ---
+  const leitura = await p.evaluate(async (pdfs) => {
+    const pdfjs = await import('/assets/vendor/pdfjs/pdf.min.js');
+    pdfjs.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdfjs/pdf.worker.min.js';
+    const { itensDaPagina, analisarCapa, dataDoTexto, numeroDoTexto } = await import('/assets/js/capa.js');
+    const capas = {};
+    for (const [nome, base64] of Object.entries(pdfs)) {
+      const pdf = await pdfjs.getDocument({ data: Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0)) }).promise;
+      const pagina = await pdf.getPage(1);
+      const altura = pagina.getViewport({ scale: 1 }).height;
+      capas[nome] = analisarCapa(itensDaPagina(await pagina.getTextContent(), altura), altura, 'Gazeta do Rio Pardo');
+    }
+    return {
+      capas,
+      datas: ['São José do Rio Pardo, sábado, 1º de março de 2019', 'Edição de 05/07/2018', '31 de fevereiro de 2020'].map(dataDoTexto),
+      numeros: ['Ano XXV · Edição nº 1.503 · Página 1', 'ANO 12 - Nº 987', 'Edição 1502', 'Fundado em 1998'].map(numeroDoTexto),
+    };
+  }, Object.fromEntries(fs.readdirSync(pastaPdfs).filter((f) => f.endsWith('.pdf')).map((f) => [f, fs.readFileSync(path.join(pastaPdfs, f)).toString('base64')])));
+  assert.deepEqual(leitura.datas, ['2019-03-01', '2018-07-05', '']);
+  assert.deepEqual(leitura.numeros, ['1503', '987', '1502', '']);
+  assert.deepEqual(leitura.capas['gazeta 2026-12-31.pdf'], {
+    titulo: 'Réveillon na praça reúne milhares de rio-pardenses',
+    descricao: 'Festa da virada teve queima de fogos, shows de bandas da cidade e praça de alimentação até de madrugada',
+    data: '2026-12-31',
+    numero: '1503',
+  });
+  assert.deepEqual(leitura.capas['2019-03-15.pdf'], { titulo: 'Euclides da Cunha é tema de semana cultural', descricao: '', data: '2019-03-15', numero: '' });
+  assert.equal(leitura.capas['especial sem data.pdf'].titulo, 'Memória: as enchentes históricas do Rio Pardo');
+  assert.equal(leitura.capas['especial sem data.pdf'].data, '');
+  passo('leitura da capa acha manchete, subtítulo, data e número');
+
   // --- Envio em lote ---
   await p.goto(base + '/admin/edicoes/enviar');
   const arquivos = fs.readdirSync(pastaPdfs).filter((f) => f.endsWith('.pdf')).map((f) => path.join(pastaPdfs, f));
@@ -51,7 +82,12 @@ const passo = (texto) => console.log('ok  ' + texto);
   assert.equal(await p.getByLabel('Número de Gazeta_24-12-2026_ed1502.pdf').inputValue(), '1502');
   assert.equal(await p.getByLabel('Data de 17122026.pdf').inputValue(), '2026-12-17');
   assert.equal(await p.getByLabel('Data de 2019-03-15.pdf').inputValue(), '2019-03-15');
-  await p.getByLabel('Título de destaque de gazeta 2026-12-31.pdf').fill('Réveillon na praça reúne milhares de rio-pardenses');
+  // Os campos chegam preenchidos pela leitura da capa; o que a redação digita por cima é mantido.
+  await p.getByText('Lendo a capa…').waitFor({ state: 'detached' });
+  assert.equal(await p.getByLabel('Título de destaque de gazeta 2026-12-31.pdf').inputValue(), 'Réveillon na praça reúne milhares de rio-pardenses');
+  assert.match(await p.getByLabel('Descrição breve de gazeta 2026-12-31.pdf').inputValue(), /^Festa da virada teve queima de fogos/);
+  assert.equal(await p.getByLabel('Número de gazeta 2026-12-31.pdf').inputValue(), '1503');
+  assert.equal(await p.getByLabel('Título de destaque de 17122026.pdf').inputValue(), 'Câmara aprova orçamento para o próximo ano');
   await p.getByLabel('Descrição breve de gazeta 2026-12-31.pdf').fill('Festa da virada, nova iluminação da ponte e a safra da cebola.');
   await foto(p, '02-enviar', { fullPage: true });
   await p.getByRole('button', { name: 'Publicar todas' }).click();
@@ -92,7 +128,7 @@ const passo = (texto) => console.log('ok  ' + texto);
   assert.ok(bytes.length > 5000 && bytes.length < 300000, `prévia com ${bytes.length} bytes`);
   fs.writeFileSync(path.join(pastaCapturas, 'previa-whatsapp.jpg'), bytes);
   const paginaRobo = await robo.request.get(base + '/edicao/2026-12-17?o=whatsapp');
-  assert.match(await paginaRobo.text(), /og:title" content="Gazeta do Rio Pardo: edição de 17 de dezembro de 2026"/);
+  assert.match(await paginaRobo.text(), /og:title" content="Câmara aprova orçamento para o próximo ano"/);
   await robo.close();
   const semCadastro = await c.request.get(base + '/edicao/2026-12-31/pdf');
   assert.equal(semCadastro.status(), 403);

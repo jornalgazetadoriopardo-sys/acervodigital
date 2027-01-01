@@ -3,6 +3,7 @@
 //  2. envia o arquivo em pedaços pequenos, para não esbarrar no limite de upload da hospedagem;
 //  3. pede ao servidor para cadastrar a edição.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.js';
+import { itensDaPagina, analisarCapa } from './capa.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.js', import.meta.url).href;
 
@@ -50,6 +51,22 @@ function limparTexto(t) {
     .trim();
 }
 
+async function sugestaoDaCapa(pagina) {
+  const conteudo = await pagina.getTextContent();
+  const altura = pagina.getViewport({ scale: 1 }).height;
+  return analisarCapa(itensDaPagina(conteudo, altura), altura, cfg.jornal);
+}
+
+/** Abre só a primeira página, para sugerir manchete, subtítulo, data e número. */
+async function lerCapa(arquivo) {
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()), standardFontDataUrl: cfg.fontes }).promise;
+  try {
+    return await sugestaoDaCapa(await pdf.getPage(1));
+  } finally {
+    await pdf.destroy();
+  }
+}
+
 async function lerPdf(arquivo, aoAvancar) {
   const dados = new Uint8Array(await arquivo.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data: dados, standardFontDataUrl: cfg.fontes }).promise;
@@ -69,6 +86,7 @@ async function lerPdf(arquivo, aoAvancar) {
     }
 
     const primeira = await pdf.getPage(1);
+    const sugestao = await sugestaoDaCapa(primeira);
     const base = primeira.getViewport({ scale: 1 });
     const vp = primeira.getViewport({ scale: 640 / base.width });
     const canvas = document.createElement('canvas');
@@ -88,7 +106,7 @@ async function lerPdf(arquivo, aoAvancar) {
     await primeira.render({ canvasContext: ctx, viewport: vpPrevia }).promise;
     const previa = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.8));
     canvas.width = 0;
-    return { textos, capa, previa, paginas: pdf.numPages };
+    return { textos, capa, previa, sugestao, paginas: pdf.numPages };
   } finally {
     await pdf.destroy();
   }
@@ -130,6 +148,9 @@ async function enviarItem(item) {
     await pedir(`${cfg.parte}?id=${id}&i=${i}`, { method: 'POST', body: pedaco, headers: { 'Content-Type': 'application/octet-stream' } });
   }
 
+  // Se a capa ainda não tinha sido lida, aproveita agora para preencher o que ficou em branco.
+  if (!item.analisado) aplicarSugestao(item, lido.sugestao);
+
   item.situacao('Cadastrando…');
   const form = new FormData();
   form.set('id', id);
@@ -158,6 +179,47 @@ function atualizarResumo() {
   const pendentes = itens.some((i) => (i.estado === 'espera' || i.estado === 'erro') && i.campoData.value);
   botao.disabled = enviando || !pendentes;
   botao.textContent = enviando ? 'Publicando…' : (falhas && !itens.some((i) => i.estado === 'espera') ? 'Tentar de novo as que falharam' : 'Publicar todas');
+}
+
+const dataBr = (iso) => iso.split('-').reverse().join('/');
+
+function situacaoDeEspera(item) {
+  if (item.estado !== 'espera') return;
+  if (!item.campoData.value) item.situacao('Informe a data', 'alerta');
+  else if (item.dataNoPdf && item.dataNoPdf !== item.campoData.value) item.situacao(`Confira a data: na capa consta ${dataBr(item.dataNoPdf)}`, 'alerta');
+  else item.situacao('Pronto para publicar');
+}
+
+/** Preenche com a leitura da capa só os campos que estão em branco: o que a redação digitou não é trocado. */
+function aplicarSugestao(item, s) {
+  item.analisado = true;
+  if (!s) return;
+  item.dataNoPdf = s.data;
+  if (!item.campoData.value && s.data) item.campoData.value = s.data;
+  if (!item.campoNumero.value && s.numero) item.campoNumero.value = s.numero;
+  if (!item.campoTitulo.value && s.titulo) item.campoTitulo.value = s.titulo;
+  if (!item.campoDescricao.value && s.descricao) item.campoDescricao.value = s.descricao;
+}
+
+// As capas são lidas uma por vez, em segundo plano, assim que os arquivos entram na lista.
+const paraLer = [];
+let lendoCapas = false;
+async function lerCapasPendentes() {
+  if (lendoCapas) return;
+  lendoCapas = true;
+  while (paraLer.length) {
+    const item = paraLer.shift();
+    if (item.analisado || item.estado !== 'espera' || !itens.includes(item)) continue;
+    item.situacao('Lendo a capa…');
+    let s = null;
+    try { s = await lerCapa(item.arquivo); } catch (erro) { console.error(erro); }
+    if (item.estado === 'espera') {
+      aplicarSugestao(item, s);
+      situacaoDeEspera(item);
+      atualizarResumo();
+    }
+  }
+  lendoCapas = false;
 }
 
 function adicionar(arquivo) {
@@ -202,7 +264,7 @@ function adicionar(arquivo) {
   tdSituacao.className = 'fila__situacao';
   item.celulaSituacao = tdSituacao;
   item.situacao = (texto, classe = '') => { tdSituacao.textContent = texto; tdSituacao.dataset.estado = classe; };
-  item.situacao(item.campoData.value ? 'Pronto para publicar' : 'Informe a data', item.campoData.value ? '' : 'alerta');
+  situacaoDeEspera(item);
 
   const remover = document.createElement('button');
   remover.type = 'button';
@@ -220,11 +282,12 @@ function adicionar(arquivo) {
   item.remover = remover;
 
   item.campoData.addEventListener('input', () => {
-    if (item.estado === 'espera') item.situacao(item.campoData.value ? 'Pronto para publicar' : 'Informe a data', item.campoData.value ? '' : 'alerta');
+    situacaoDeEspera(item);
     atualizarResumo();
   });
 
   itens.push(item);
+  paraLer.push(item);
   corpo.append(tr);
 }
 
@@ -232,6 +295,7 @@ function receber(lista) {
   [...lista].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true })).forEach(adicionar);
   caixaFila.hidden = itens.length === 0;
   atualizarResumo();
+  lerCapasPendentes();
 }
 
 entrada.addEventListener('change', () => { receber(entrada.files); entrada.value = ''; });

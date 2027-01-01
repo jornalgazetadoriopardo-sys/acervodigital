@@ -40,6 +40,7 @@ pessoas leem, quem são, nem quais páginas prendem a atenção. As edições an
 - **Cadastro obrigatório para ler; vitrine e busca abertas.** Assim o link funciona como chamariz e a leitura gera o contato. Para liberar a leitura, mude `exigir_cadastro` para `false` no `config.php`.
 - **WhatsApp obrigatório, e-mail opcional.** Menos campos, mais cadastros.
 - **O número não é confirmado por código.** Confirmar exigiria um serviço pago de envio de mensagens. Quem quiser pode digitar um número falso.
+- **Manchete, subtítulo, data e número são sugeridos pela leitura da capa**, pelo tamanho das letras e pela posição do texto na primeira página. É uma sugestão: a redação confere antes de publicar. A regra está em `public/assets/js/capa.js`.
 - **Texto e capa são extraídos no navegador de quem envia o PDF**, não no servidor. Funciona em qualquer hospedagem, mesmo sem ferramentas de PDF instaladas.
 - **O PDF vai ao servidor em pedaços de 1 MB**, para não esbarrar no limite de upload da hospedagem.
 - **PDFs digitalizados como imagem** entram no acervo, mas não aparecem na busca (o painel avisa). Torná-los pesquisáveis exige OCR, que fica para uma próxima etapa.

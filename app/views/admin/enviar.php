@@ -4,7 +4,7 @@
 </div>
 
 <section class="caixa">
-  <p>Escolha um ou vários PDFs. A data é lida do nome do arquivo quando possível (por exemplo <code>2019-03-15.pdf</code> ou <code>gazeta 15-03-2019.pdf</code>); confira antes de publicar.</p>
+  <p>Escolha um ou vários PDFs. O sistema lê a capa de cada um e sugere a manchete, o subtítulo, a data e o número da edição. Confira e corrija o que for preciso antes de publicar.</p>
   <div class="soltar" id="soltar">
     <input type="file" id="arquivos" accept="application/pdf,.pdf" multiple>
     <label for="arquivos" class="botao">Escolher PDFs</label>
@@ -34,5 +34,6 @@
     'concluir' => url('admin/envio/concluir'),
     'csrf' => $csrf,
     'fontes' => url('assets/vendor/pdfjs/standard_fonts/'),
+    'jornal' => config('nome_site'),
 ], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script type="module" src="<?= e(asset('js/envio.js')) ?>"></script>
