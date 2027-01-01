@@ -31,11 +31,26 @@ jobs:
           USUARIO: ${{ secrets.FTP_USERNAME }}
           SENHA: ${{ secrets.FTP_PASSWORD }}
         run: |
-          if [ -n "$SERVIDOR" ] && [ -n "$USUARIO" ] && [ -n "$SENHA" ]; then
-            echo "pronto=sim" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Nada foi publicado: cadastre FTP_SERVER, FTP_USERNAME e FTP_PASSWORD em Settings > Secrets and variables > Actions."
+          if [ -z "$SERVIDOR" ] || [ -z "$USUARIO" ] || [ -z "$SENHA" ]; then
+            echo "::warning::Nada foi publicado: cadastre FTP_SERVER, FTP_USERNAME e FTP_PASSWORD em Settings > Secrets and variables > Actions > Repository secrets."
+            exit 0
           fi
+          # Aceita o endereço mesmo se vier com "ftp://", porta, pasta ou espaços: fica só o nome do servidor.
+          LIMPO=$(printf '%s' "$SERVIDOR" | tr -d '[:space:]' | sed -E 's#^[a-zA-Z]+://##; s#^[^@/]*@##; s#[/:].*$##')
+          echo "::add-mask::$LIMPO"
+          if [ "$LIMPO" != "$SERVIDOR" ]; then
+            echo "::warning::O FTP_SERVER tinha algo além do nome do servidor (ftp://, porta, pasta ou espaço). Usei só o nome. Vale corrigir o cadastro."
+          fi
+          case "$LIMPO" in
+            *.*) ;;
+            *) echo "::error::O FTP_SERVER não parece um endereço de servidor (falta o ponto, como em ftp.exemplo.com). Use o 'FTP Hostname' do painel da hospedagem."; exit 1 ;;
+          esac
+          if ! getent hosts "$LIMPO" > /dev/null; then
+            echo "::error::O endereço em FTP_SERVER não existe na internet. Confira letra por letra o 'FTP Hostname' do painel da hospedagem (não é o usuário nem o endereço do painel)."
+            exit 1
+          fi
+          echo "FTP_HOST=$LIMPO" >> "$GITHUB_ENV"
+          echo "pronto=sim" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: steps.acesso.outputs.pronto == 'sim'
@@ -44,7 +59,7 @@ jobs:
         if: steps.acesso.outputs.pronto == 'sim'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          server: ${{ secrets.FTP_SERVER }}
+          server: ${{ env.FTP_HOST }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
