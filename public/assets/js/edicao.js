@@ -5,8 +5,8 @@ import { lerPdf, pedir, enviarEmPedacos, imagemDoLink, quadroAutomatico } from '
 
 const cfg = JSON.parse(document.getElementById('dados-edicao').textContent);
 
-/** Baixa o PDF da edição, redesenha a capa e o recorte largo e manda para o servidor. */
-async function refazerImagens(id, dizer) {
+/** Baixa e lê o PDF de uma edição: texto, capa, imagem do link e sugestões da capa. */
+async function baixarELer(id, dizer) {
   dizer('Baixando o PDF…');
   let resposta;
   try {
@@ -16,13 +16,28 @@ async function refazerImagens(id, dizer) {
   }
   if (!resposta.ok) throw new Error('Não foi possível baixar o PDF desta edição.');
   const dados = new Uint8Array(await resposta.arrayBuffer());
-  let lido;
   try {
-    lido = await lerPdf(dados, (n, total) => dizer(`Lendo página ${n} de ${total}…`), cfg);
+    return await lerPdf(dados, (n, total) => dizer(`Lendo página ${n} de ${total}…`), cfg);
   } catch (erro) {
     console.error(erro);
     throw new Error('Não foi possível ler o PDF desta edição.');
   }
+}
+
+/** Relê as chamadas da capa de uma edição e grava no lugar das que havia. Devolve quantas achou. */
+async function lerChamadas(id, dizer) {
+  const lido = await baixarELer(id, dizer);
+  dizer('Guardando as chamadas…');
+  const form = new FormData();
+  form.set('so_chamadas', '1');
+  form.set('chamadas', JSON.stringify(lido.sugestao?.chamadas || []));
+  form.set('pagina_manchete', String(lido.sugestao?.paginaTitulo || ''));
+  return (await pedir(`${cfg.base}/${id}/imagens`, { method: 'POST', body: form }, cfg)).chamadas;
+}
+
+/** Redesenha a capa e o recorte largo de uma edição e manda para o servidor. */
+async function refazerImagens(id, dizer) {
+  const lido = await baixarELer(id, dizer);
   dizer('Guardando as imagens…');
   const form = new FormData();
   form.set('capa', lido.capa, 'capa.jpg');
@@ -49,6 +64,22 @@ if (botaoImagens) {
     } catch (erro) {
       estado.textContent = erro.message;
       botaoImagens.disabled = false;
+    }
+  });
+}
+
+const botaoChamadas = document.getElementById('ler-chamadas');
+if (botaoChamadas) {
+  const estado = document.getElementById('estado-imagens');
+  botaoChamadas.addEventListener('click', async () => {
+    botaoChamadas.disabled = true;
+    try {
+      const achadas = await lerChamadas(cfg.id, (t) => { estado.textContent = t; });
+      estado.textContent = achadas ? `${achadas} chamada(s) lida(s). Atualizando a página…` : 'Nenhuma chamada com página foi encontrada na capa. Atualizando a página…';
+      setTimeout(() => location.reload(), achadas ? 0 : 2500);
+    } catch (erro) {
+      estado.textContent = erro.message;
+      botaoChamadas.disabled = false;
     }
   });
 }
@@ -252,5 +283,40 @@ if (botaoTodas) {
       estado.textContent = 'Pronto. Atualizando a página…';
       location.reload();
     }
+  });
+}
+
+// ---------- Lista de edições: atualizar de uma vez as edições já cadastradas ----------
+
+/** Passa por uma lista de edições, uma de cada vez, e conta o andamento e as falhas. */
+async function emSerie(lista, botoes, estado, fazer) {
+  botoes.forEach((b) => { b.disabled = true; });
+  const falhas = [];
+  for (let i = 0; i < lista.length; i++) {
+    const ed = lista[i];
+    const rotulo = `Edição de ${ed.data} (${i + 1} de ${lista.length})`;
+    try {
+      await fazer(ed.id, (t) => { estado.textContent = `${rotulo}: ${t}`; });
+    } catch (erro) {
+      falhas.push(`${ed.data}: ${erro.message}`);
+    }
+  }
+  if (falhas.length) {
+    estado.textContent = `Terminou com ${falhas.length} falha(s). ${falhas.join(' ')} Recarregue a página para tentar de novo.`;
+  } else {
+    estado.textContent = 'Pronto. Atualizando a página…';
+    location.reload();
+  }
+}
+
+const botaoChamadasFaltam = document.getElementById('chamadas-faltam');
+const botaoImagensDeNovo = document.getElementById('imagens-de-novo');
+if (botaoChamadasFaltam && botaoImagensDeNovo) {
+  const estado = document.getElementById('estado-manutencao');
+  const botoes = [botaoChamadasFaltam, botaoImagensDeNovo];
+  botaoChamadasFaltam.addEventListener('click', () => emSerie(cfg.semChamadas, botoes, estado, lerChamadas));
+  botaoImagensDeNovo.addEventListener('click', () => {
+    if (!window.confirm(`Gerar de novo a imagem do link das ${cfg.todas.length} edições? Enquadramentos feitos à mão serão substituídos.`)) return;
+    emSerie(cfg.todas, botoes, estado, refazerImagens);
   });
 }

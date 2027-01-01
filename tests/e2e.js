@@ -428,6 +428,30 @@ const passo = (texto) => console.log('ok  ' + texto);
     assert.ok(fs.existsSync(path.join(pastaCapas, capa2.replace('.jpg', '-previa.jpg'))), 'imagem larga criada');
     assert.ok(!fs.existsSync(path.join(pastaCapas, antes[1])), 'capa antiga apagada');
 
+    // Edições já cadastradas: preencher de uma vez as chamadas que faltam e gerar de novo as imagens de todas.
+    bd("UPDATE edicoes SET chamadas = NULL, pagina_manchete = NULL WHERE slug IN ('2026-12-31', '2026-12-24')");
+    bd(`UPDATE edicoes SET chamadas = '[{"t":"Digitada pela redação","p":2}]' WHERE slug = '2026-12-17'`);
+    await p.goto(base + '/admin/edicoes');
+    await p.getByText('Atualizar edições já cadastradas').click();
+    await Promise.all([p.waitForEvent('load', { timeout: 90000 }), p.getByRole('button', { name: /^Preencher as chamadas da capa que faltam \(\d+\)$/ }).click()]);
+    assert.match(bd("SELECT chamadas FROM edicoes WHERE slug = '2026-12-31'"), /^\[\{"t":"Ponte metálica ganha nova iluminação","p":2\}/);
+    assert.equal(bd("SELECT pagina_manchete FROM edicoes WHERE slug = '2026-12-31'"), '3');
+    assert.match(bd("SELECT chamadas FROM edicoes WHERE slug = '2026-12-24'"), /Santa Casa inaugura ala de pediatria","p":2/);
+    assert.match(bd("SELECT chamadas FROM edicoes WHERE slug = '2026-12-17'"), /Digitada pela redação/); // a já preenchida fica como está
+    const capasAntes = bd('SELECT GROUP_CONCAT(capa ORDER BY id) FROM edicoes');
+    await p.getByText('Atualizar edições já cadastradas').click();
+    p.once('dialog', (d) => d.accept());
+    await Promise.all([p.waitForEvent('load', { timeout: 120000 }), p.getByRole('button', { name: /^Gerar de novo a imagem do link de todas/ }).click()]);
+    const capasDepois = bd('SELECT GROUP_CONCAT(capa ORDER BY id) FROM edicoes').split(',');
+    capasAntes.split(',').forEach((c, i) => assert.notEqual(capasDepois[i], c, 'imagem refeita'));
+    capasDepois.forEach((c) => assert.ok(fs.existsSync(path.join(pastaCapas, c.replace('.jpg', '-previa.jpg')))));
+    assert.match(bd("SELECT chamadas FROM edicoes WHERE slug = '2026-12-17'"), /Digitada pela redação/);
+    // Na página da edição, "Ler as chamadas da capa" troca as gravadas pelas do PDF.
+    await p.goto(base + '/admin/edicoes/' + bd("SELECT id FROM edicoes WHERE slug = '2026-12-31'"));
+    bd("UPDATE edicoes SET chamadas = NULL WHERE slug = '2026-12-31'");
+    await Promise.all([p.waitForEvent('load', { timeout: 60000 }), p.getByRole('button', { name: 'Ler as chamadas da capa' }).click()]);
+    assert.match(await p.getByLabel(/^Outras chamadas da capa/).inputValue(), /^Ponte metálica ganha nova iluminação \| 2\n/);
+
     // Enquadramento manual: o quadro é arrastado para baixo e o resultado muda.
     await p.goto(base + '/admin/edicoes/' + idEd);
     const imagemAntes = await p.locator('.previa-zap img').getAttribute('src');

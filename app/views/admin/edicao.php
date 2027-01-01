@@ -125,10 +125,11 @@
 <section class="caixa">
   <h2>Arquivo e imagens</h2>
   <h3>Capa e imagem do link</h3>
-  <p>A imagem larga é a que aparece quando o link é enviado no WhatsApp. Você pode escolher qual trecho da capa entra nela ou deixar o sistema pegar o alto da página.<?= arquivo_previa($ed) ? '' : ' <strong>Esta edição ainda não tem a imagem larga.</strong>' ?> Se o título, a descrição ou o número estiverem em branco, são preenchidos com a leitura da capa.</p>
+  <p>A imagem larga é a que aparece quando o link é enviado no WhatsApp. Você pode escolher qual trecho da capa entra nela ou deixar o sistema pegar o alto da página.<?= arquivo_previa($ed) ? '' : ' <strong>Esta edição ainda não tem a imagem larga.</strong>' ?> Se o título, a descrição ou o número estiverem em branco, são preenchidos com a leitura da capa. "Ler as chamadas da capa" relê o PDF e troca as chamadas gravadas, sem mexer nas imagens.</p>
   <p class="botoes-linha">
     <button type="button" class="botao botao--contorno" id="abrir-enquadre">Escolher o enquadramento</button>
     <button type="button" class="botao botao--contorno" id="refazer-imagens">Gerar automaticamente</button>
+    <button type="button" class="botao botao--contorno" id="ler-chamadas">Ler as chamadas da capa</button>
     <span class="apoio" id="estado-imagens" role="status"></span>
   </p>
   <div class="enquadre" id="enquadre" hidden>

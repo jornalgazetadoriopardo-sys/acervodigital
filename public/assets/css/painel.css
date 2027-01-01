@@ -161,3 +161,5 @@ code { background: var(--papel); padding: 0.1em 0.35em; border-radius: 3px; font
 .campo textarea { width: 100%; border: 1.5px solid var(--tinta); border-radius: var(--raio-p); padding: 0.7rem 0.8rem; background: var(--branco); resize: vertical; }
 .fila__avisar { font-weight: 600; }
 .enquadre__padrao { display: flex; gap: 0.5rem; align-items: flex-start; max-width: 34rem; margin-top: 0.9rem; }
+.manutencao summary { cursor: pointer; font-weight: 600; }
+.manutencao[open] summary { margin-bottom: 0.8rem; }

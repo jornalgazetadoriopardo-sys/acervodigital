@@ -8,6 +8,18 @@
 <p class="aviso"><?= count($semImagem) === 1 ? 'Uma edição está' : count($semImagem) . ' edições estão' ?> sem a imagem larga que aparece no link do WhatsApp.
   <button type="button" class="botao botao--contorno" id="refazer-todas">Gerar as imagens que faltam</button>
   <span id="estado-todas" role="status"></span></p>
+<?php endif; ?>
+<?php if (!empty($todas)): ?>
+<details class="caixa manutencao">
+  <summary>Atualizar edições já cadastradas</summary>
+  <p>O sistema abre o PDF de cada edição, uma por vez, neste navegador. Com muitas edições demora: deixe esta página aberta até terminar.</p>
+  <p class="botoes-linha">
+    <button type="button" class="botao botao--contorno" id="chamadas-faltam"<?= $semChamadas ? '' : ' disabled' ?>>Preencher as chamadas da capa que faltam (<?= count($semChamadas) ?>)</button>
+    <button type="button" class="botao botao--contorno" id="imagens-de-novo">Gerar de novo a imagem do link de todas (<?= count($todas) ?>)</button>
+  </p>
+  <p class="apoio">A imagem do link é refeita com o <?= quadro_padrao() ? 'enquadramento padrão gravado' : 'alto da capa (nenhum enquadramento padrão foi gravado ainda)' ?>; enquadramentos feitos à mão em cada edição são substituídos. As chamadas já preenchidas não são alteradas.</p>
+  <p id="estado-manutencao" role="status"></p>
+</details>
 <script type="application/json" id="dados-edicao"><?= json_encode([
     'base' => url('admin/edicoes'),
     'parte' => url('admin/envio/parte'),
@@ -16,6 +28,8 @@
     'jornal' => config('nome_site'),
     'quadro' => quadro_padrao(),
     'semImagem' => $semImagem,
+    'todas' => $todas,
+    'semChamadas' => $semChamadas,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script type="module" src="<?= e(asset('js/edicao.js')) ?>"></script>
 <?php endif; ?>

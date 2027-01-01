@@ -274,16 +274,21 @@ function adm_edicoes(): void
         $params
     )->fetchAll();
     $totalEdicoes = (int) valor('SELECT COUNT(*) FROM edicoes');
-    $semImagem = [];
+    $semImagem = $todas = $semChamadas = [];
     if (pode('edicoes')) {
-        foreach (q('SELECT id, slug, capa, data_publicacao FROM edicoes ORDER BY data_publicacao DESC')->fetchAll() as $e) {
+        foreach (q('SELECT id, slug, capa, data_publicacao, chamadas FROM edicoes ORDER BY data_publicacao DESC')->fetchAll() as $e) {
+            $item = ['id' => (int) $e['id'], 'data' => data_curta($e['data_publicacao'])];
+            $todas[] = $item;
             if (arquivo_previa($e) === null) {
-                $semImagem[] = ['id' => (int) $e['id'], 'data' => data_curta($e['data_publicacao'])];
+                $semImagem[] = $item;
+            }
+            if ($e['chamadas'] === null) {
+                $semChamadas[] = $item;
             }
         }
     }
     $anos = q('SELECT YEAR(data_publicacao) AS ano, COUNT(*) AS total FROM edicoes GROUP BY ano ORDER BY ano DESC')->fetchAll();
-    adm_view('edicoes', compact('edicoes', 'anos', 'ano', 'ordem', 'totalEdicoes', 'semImagem') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
+    adm_view('edicoes', compact('edicoes', 'anos', 'ano', 'ordem', 'totalEdicoes', 'semImagem', 'todas', 'semChamadas') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
 }
 
 function adm_enviar(): void
@@ -634,6 +639,12 @@ function adm_edicao_imagens(string $id): void
     exigir_admin(true, 'edicoes');
     conferir_csrf();
     $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? json_resposta(['erro' => 'Edição não encontrada.'], 404);
+    if (!empty($_POST['so_chamadas'])) {
+        // Só relê as chamadas da capa (troca as que estavam gravadas); as imagens ficam como estão.
+        $chamadas = chamadas_para_guardar((string) ($_POST['chamadas'] ?? ''), (int) $ed['paginas']);
+        q('UPDATE edicoes SET pagina_manchete = ?, chamadas = ? WHERE id = ?', [pagina_manchete_do_pedido((int) $ed['paginas']), $chamadas, $ed['id']]);
+        json_resposta(['ok' => true, 'chamadas' => count(json_decode($chamadas ?? '[]', true))]);
+    }
     $capa = guardar_imagens($ed['slug'], bin2hex(random_bytes(4)));
     if (!$capa) {
         json_resposta(['erro' => 'A imagem não chegou ao servidor ou a pasta storage/capas não aceita gravação.'], 422);
