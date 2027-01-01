@@ -14,6 +14,11 @@ $chavesPush = push_chaves();
     <li>Escolha <strong>Adicionar à Tela de Início</strong>.</li>
     <li>Abra o aplicativo pelo ícone novo e toque em <strong>Ativar avisos</strong>.</li>
   </ol>
+  <ol class="convite__passos" data-convite-passos-android hidden>
+    <li>Toque nos <strong>três pontinhos</strong> do navegador, no canto de cima da tela.</li>
+    <li>Escolha <strong>Adicionar à tela inicial</strong> (ou <strong>Instalar aplicativo</strong>).</li>
+    <li>Confirme em <strong>Instalar</strong>. O ícone da Gazeta aparece junto dos outros aplicativos.</li>
+  </ol>
   <p class="convite__estado" data-convite-estado role="status"></p>
 </aside>
 <script type="application/json" id="dados-app"><?= json_encode([

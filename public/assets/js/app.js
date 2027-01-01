@@ -6,7 +6,9 @@ const titulo = caixa.querySelector('[data-convite-titulo]');
 const apoio = caixa.querySelector('[data-convite-apoio]');
 const acao = caixa.querySelector('[data-convite-acao]');
 const passos = caixa.querySelector('[data-convite-passos]');
+const passosAndroid = caixa.querySelector('[data-convite-passos-android]');
 const estado = caixa.querySelector('[data-convite-estado]');
+const android = /Android/.test(navigator.userAgent);
 
 const instalado = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -69,6 +71,7 @@ async function ativarAvisos() {
 /** Decide o que o convite oferece neste aparelho, ou esconde o convite. */
 function montar() {
   passos.hidden = true;
+  passosAndroid.hidden = true;
   acao.hidden = false;
   const podeAvisar = temPush && registro && Notification.permission === 'default';
   if (pedidoDeInstalacao) {
@@ -96,6 +99,12 @@ function montar() {
     apoio.textContent = 'Uma notificação neste aparelho a cada edição publicada. Você pode desligar quando quiser.';
     acao.textContent = 'Ativar avisos';
     acao.onclick = ativarAvisos;
+  } else if (android && !instalado) {
+    // O navegador não ofereceu a instalação direta: mostra o caminho pelo menu.
+    titulo.textContent = `Coloque a ${cfg.nome} na tela inicial`;
+    apoio.textContent = 'Abra as edições como um aplicativo, direto pelo ícone.';
+    acao.textContent = 'Ver como instalar';
+    acao.onclick = () => { passosAndroid.hidden = !passosAndroid.hidden; };
   } else {
     caixa.hidden = true;
     return;
