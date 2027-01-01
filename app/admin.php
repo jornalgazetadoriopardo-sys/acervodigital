@@ -151,6 +151,57 @@ function adm_painel(): void
     adm_view('painel', compact('resumo', 'cadastros', 'maisLidas', 'origens', 'buscas', 'novos', 'horas', 'aparelhos') + ['tituloPagina' => 'Painel', 'aba' => 'painel']);
 }
 
+// ---------- Listas que podem ser ordenadas clicando no cabeçalho ----------
+
+/**
+ * Lê ?ordem= e ?dir= e devolve [chave, direção, "ORDER BY" seguro].
+ * $colunas: chave => [expressão SQL, direção do primeiro clique ('asc' ou 'desc')].
+ */
+function ordenacao(array $colunas, string $padrao, string $desempate): array
+{
+    $chave = (string) ($_GET['ordem'] ?? '');
+    if (!isset($colunas[$chave])) {
+        $chave = $padrao;
+        $dir = $colunas[$chave][1];
+    } else {
+        $dir = in_array($_GET['dir'] ?? '', ['asc', 'desc'], true) ? $_GET['dir'] : $colunas[$chave][1];
+    }
+    return [$chave, $dir, $colunas[$chave][0] . ' ' . strtoupper($dir) . ', ' . $desempate];
+}
+
+/** Cabeçalho de coluna clicável: o primeiro clique ordena, o segundo inverte. */
+function th_ordenavel(string $rotulo, string $chave, array $ordem, array $colunas, string $caminho, array $params = [], string $classe = ''): string
+{
+    [$atual, $dir] = $ordem;
+    $ativa = $atual === $chave;
+    $proxima = $ativa ? ($dir === 'asc' ? 'desc' : 'asc') : $colunas[$chave][1];
+    $link = url($caminho, $params + ['ordem' => $chave, 'dir' => $proxima]);
+    $seta = $ativa ? '<span aria-hidden="true">' . ($dir === 'asc' ? '▲' : '▼') . '</span>' : '';
+    $sort = $ativa ? ' aria-sort="' . ($dir === 'asc' ? 'ascending' : 'descending') . '"' : '';
+    return '<th class="ordenavel ' . e($classe) . '"' . $sort . '><a href="' . e($link) . '">' . e($rotulo) . $seta . '</a></th>';
+}
+
+const COLUNAS_EDICOES = [
+    'data' => ['e.data_publicacao', 'desc'],
+    'numero' => ['e.numero', 'desc'],
+    'titulo' => ['e.titulo', 'asc'],
+    'paginas' => ['e.paginas', 'desc'],
+    'leitores' => ['leitores', 'desc'],
+    'tempo' => ['segundos', 'desc'],
+    'busca' => ['e.tem_texto', 'asc'],
+    'situacao' => ['e.publicada', 'asc'],
+];
+
+const COLUNAS_LEITORES = [
+    'nome' => ['l.nome', 'asc'],
+    'email' => ['l.email', 'asc'],
+    'origem' => ['l.origem', 'asc'],
+    'cadastro' => ['l.criado_em', 'desc'],
+    'acesso' => ['l.ultimo_acesso_em', 'desc'],
+    'edicoes' => ['edicoes_lidas', 'desc'],
+    'tempo' => ['segundos', 'desc'],
+];
+
 // ---------- Edições ----------
 
 function adm_edicoes(): void
@@ -159,14 +210,18 @@ function adm_edicoes(): void
     $ano = preg_match('/^\d{4}$/', (string) ($_GET['ano'] ?? '')) ? (int) $_GET['ano'] : null;
     $where = $ano ? 'WHERE e.data_publicacao BETWEEN ? AND ?' : '';
     $params = $ano ? ["$ano-01-01", "$ano-12-31"] : [];
-    $limite = $ano ? '' : 'LIMIT 60';
+    $limite = $ano ? '' : 'LIMIT 100';
+    $ordem = ordenacao(COLUNAS_EDICOES, 'data', 'e.data_publicacao DESC, e.id DESC');
     $edicoes = q(
-        "SELECT e.*, (SELECT COUNT(DISTINCT s.leitor_id) FROM sessoes_leitura s WHERE s.edicao_id = e.id) AS leitores
-         FROM edicoes e $where ORDER BY e.data_publicacao DESC, e.id DESC $limite",
+        "SELECT e.*,
+                (SELECT COUNT(DISTINCT s.leitor_id) FROM sessoes_leitura s WHERE s.edicao_id = e.id) AS leitores,
+                (SELECT COALESCE(SUM(lp.segundos),0) FROM leituras_pagina lp JOIN sessoes_leitura s2 ON s2.id = lp.sessao_id WHERE s2.edicao_id = e.id) AS segundos
+         FROM edicoes e $where ORDER BY {$ordem[2]} $limite",
         $params
     )->fetchAll();
+    $totalEdicoes = (int) valor('SELECT COUNT(*) FROM edicoes');
     $anos = q('SELECT YEAR(data_publicacao) AS ano, COUNT(*) AS total FROM edicoes GROUP BY ano ORDER BY ano DESC')->fetchAll();
-    adm_view('edicoes', compact('edicoes', 'anos', 'ano') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
+    adm_view('edicoes', compact('edicoes', 'anos', 'ano', 'ordem', 'totalEdicoes') + ['tituloPagina' => 'Edições', 'aba' => 'edicoes', 'mensagem' => mensagem()]);
 }
 
 function adm_enviar(): void
@@ -412,7 +467,7 @@ function adm_edicao_excluir(string $id): void
 
 // ---------- Leitores ----------
 
-function consulta_leitores(string $busca): array
+function consulta_leitores(string $busca, string $ordenar = 'l.criado_em DESC'): array
 {
     $where = '';
     $params = [];
@@ -425,7 +480,7 @@ function consulta_leitores(string $busca): array
     $sql = "SELECT l.*,
                    (SELECT COUNT(DISTINCT s.edicao_id) FROM sessoes_leitura s WHERE s.leitor_id = l.id) AS edicoes_lidas,
                    (SELECT COALESCE(SUM(lp.segundos),0) FROM leituras_pagina lp JOIN sessoes_leitura s2 ON s2.id = lp.sessao_id WHERE s2.leitor_id = l.id) AS segundos
-            FROM leitores l $where ORDER BY l.criado_em DESC";
+            FROM leitores l $where ORDER BY $ordenar";
     return [$sql, $params];
 }
 
@@ -435,10 +490,11 @@ function adm_leitores(): void
     $busca = trim((string) ($_GET['q'] ?? ''));
     $pagina = max(1, (int) ($_GET['pg'] ?? 1));
     $porPagina = 50;
-    [$sql, $params] = consulta_leitores($busca);
+    $ordem = ordenacao(COLUNAS_LEITORES, 'cadastro', 'l.criado_em DESC, l.id DESC');
+    [$sql, $params] = consulta_leitores($busca, $ordem[2]);
     $total = (int) valor('SELECT COUNT(*) FROM (' . $sql . ') t', $params);
     $leitores = q($sql . " LIMIT $porPagina OFFSET " . (($pagina - 1) * $porPagina), $params)->fetchAll();
-    adm_view('leitores', compact('leitores', 'busca', 'total', 'pagina') + [
+    adm_view('leitores', compact('leitores', 'busca', 'total', 'pagina', 'ordem') + [
         'paginasTotais' => (int) ceil($total / $porPagina),
         'tituloPagina' => 'Leitores',
         'aba' => 'leitores',

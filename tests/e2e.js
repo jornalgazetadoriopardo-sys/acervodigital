@@ -219,6 +219,25 @@ const passo = (texto) => console.log('ok  ' + texto);
   assert.match(csv, /"Maria Aparecida";"\(19\) 99876-5432";https:\/\/wa\.me\/5519998765432;/);
   passo('leitor aparece no painel e na planilha');
 
+  // Ordenar as listas clicando no cabeçalho.
+  await p.goto(base + '/admin/edicoes');
+  const coluna = async (n) => (await p.locator(`.tabela tbody tr td:nth-child(${n})`).allTextContents()).map((t) => t.trim());
+  assert.deepEqual(await coluna(1), ['31 dez 2026', '24 dez 2026', '17 dez 2026', '15 mar 2019']);
+  await p.getByRole('link', { name: 'Data' }).click();
+  assert.deepEqual(await coluna(1), ['15 mar 2019', '17 dez 2026', '24 dez 2026', '31 dez 2026']);
+  await p.getByRole('link', { name: 'Título de destaque' }).click();
+  assert.deepEqual((await coluna(3)).map((t) => t[0]), ['C', 'C', 'E', 'R']);
+  await p.getByRole('link', { name: 'Nº' }).click();
+  assert.deepEqual(await coluna(2), ['1503', '1502', '1501', '']);
+  assert.equal(await p.locator('th[aria-sort="descending"]').textContent(), 'Nº▼');
+  await p.getByRole('link', { name: '2026 (3)' }).click();
+  await p.locator('thead').getByRole('link', { name: 'Leitores' }).click();
+  assert.equal((await coluna(1))[0], '31 dez 2026');
+  await p.goto(base + '/admin/leitores');
+  await p.getByRole('link', { name: 'Nome' }).click();
+  await p.locator('th[aria-sort="ascending"]').waitFor();
+  passo('listas de edições e leitores ordenam ao clicar no cabeçalho');
+
   // Comportamento de um leitor.
   await p.goto(base + '/admin/leitores');
   await p.getByRole('link', { name: 'Maria Aparecida' }).click();

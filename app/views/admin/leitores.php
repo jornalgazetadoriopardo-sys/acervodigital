@@ -13,7 +13,11 @@
 
 <?php if ($leitores): ?>
 <div class="caixa tabela-rolagem"><table class="tabela">
-  <thead><tr><th>Nome</th><th>WhatsApp</th><th>E-mail</th><th>Veio de</th><th>Cadastro</th><th class="num">Edições lidas</th><th class="num">Tempo de leitura</th><th></th></tr></thead>
+  <?php $th = fn(string $rotulo, string $chave, string $classe = '') => th_ordenavel($rotulo, $chave, $ordem, COLUNAS_LEITORES, 'admin/leitores', ['q' => $busca], $classe); ?>
+  <thead><tr>
+    <?= $th('Nome', 'nome') ?><th>WhatsApp</th><?= $th('E-mail', 'email') ?><?= $th('Veio de', 'origem') ?><?= $th('Cadastro', 'cadastro') ?>
+    <?= $th('Edições lidas', 'edicoes', 'num') ?><?= $th('Tempo de leitura', 'tempo', 'num') ?><th></th>
+  </tr></thead>
   <tbody>
   <?php foreach ($leitores as $l): ?>
     <tr>
@@ -36,9 +40,9 @@
 </table></div>
 <?php if ($paginasTotais > 1): ?>
   <nav class="paginacao" aria-label="Páginas">
-    <?php if ($pagina > 1): ?><a class="botao botao--contorno" href="<?= e(url('admin/leitores', ['q' => $busca, 'pg' => $pagina - 1])) ?>">Anteriores</a><?php endif; ?>
+    <?php if ($pagina > 1): ?><a class="botao botao--contorno" href="<?= e(url('admin/leitores', ['q' => $busca, 'ordem' => $ordem[0], 'dir' => $ordem[1], 'pg' => $pagina - 1])) ?>">Anteriores</a><?php endif; ?>
     <span>Página <?= $pagina ?> de <?= $paginasTotais ?></span>
-    <?php if ($pagina < $paginasTotais): ?><a class="botao botao--contorno" href="<?= e(url('admin/leitores', ['q' => $busca, 'pg' => $pagina + 1])) ?>">Próximos</a><?php endif; ?>
+    <?php if ($pagina < $paginasTotais): ?><a class="botao botao--contorno" href="<?= e(url('admin/leitores', ['q' => $busca, 'ordem' => $ordem[0], 'dir' => $ordem[1], 'pg' => $pagina + 1])) ?>">Próximos</a><?php endif; ?>
   </nav>
 <?php endif; ?>
 <?php endif; ?>
