@@ -28,7 +28,7 @@ async function enviar() {
     if (n.pendentes > 0) {
       andamento.textContent = `Enviando… ${numero(n.destinatarios - n.pendentes)} de ${numero(n.destinatarios)} aparelhos. Mantenha esta página aberta.`;
     } else {
-      andamento.textContent = `Envio concluído: ${numero(n.enviadas)} enviado(s)${n.falhas ? ` e ${numero(n.falhas)} falha(s)` : ''}.`;
+      andamento.textContent = `Envio concluído: ${numero(n.enviadas)} enviado(s)${n.falhas ? ` e ${numero(n.falhas)} falha(s)` : ''}.${n.motivo ? ` Motivo da falha: ${n.motivo}` : ''}`;
       return;
     }
   }

@@ -164,7 +164,13 @@ function adm_aviso_enviar(string $id): void
             'n' => (int) $aviso['id'], 'i' => (int) $i['id'], 'k' => push_marca((int) $aviso['id'], (int) $i['id']),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
     }
-    foreach (push_enviar($envios) as $inscricao => $codigo) {
+    try {
+        $codigos = push_enviar($envios);
+    } catch (Throwable $erro) {
+        error_log('Acervo: falha ao enviar aviso: ' . $erro->getMessage() . ' em ' . $erro->getFile() . ':' . $erro->getLine());
+        json_resposta(['erro' => 'o servidor não conseguiu enviar: ' . $erro->getMessage() . ' (' . basename($erro->getFile()) . ', linha ' . $erro->getLine() . ')'], 500);
+    }
+    foreach ($codigos as $inscricao => $codigo) {
         $situacao = $codigo >= 200 && $codigo < 300 ? 'enviada' : (in_array($codigo, [400, 404, 410], true) ? 'expirada' : 'falhou');
         q('UPDATE notificacao_envios SET situacao = ?, codigo = ?, enviada_em = ? WHERE notificacao_id = ? AND inscricao_id = ?', [$situacao, $codigo, agora(), $aviso['id'], $inscricao]);
         if ($situacao === 'expirada') {
@@ -172,7 +178,7 @@ function adm_aviso_enviar(string $id): void
             q('UPDATE push_inscricoes SET ativa = 0 WHERE id = ?', [$inscricao]);
         }
     }
-    json_resposta(numeros_do_aviso((int) $aviso['id']));
+    json_resposta(numeros_do_aviso((int) $aviso['id']) + ['motivo' => push_ultimo_erro()]);
 }
 
 /** Avisos já enviados sobre uma edição (para a página da edição). */

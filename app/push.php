@@ -43,7 +43,7 @@ function push_chaves(): ?array
     if ($chaves !== false) {
         return $chaves;
     }
-    if (!function_exists('openssl_pkey_derive') || !function_exists('curl_multi_init')) {
+    if (!function_exists('openssl_pkey_derive') || !function_exists('hash_hkdf') || !function_exists('curl_init')) {
         return $chaves = null;
     }
     $pem = ajuste('push_chave_privada');
@@ -138,6 +138,13 @@ function push_marca(int $notificacao, int $inscricao): string
     return substr(hash_hmac('sha256', "aviso.$notificacao.$inscricao", (string) config('segredo')), 0, 20);
 }
 
+/** Guarda (ou devolve) o último motivo de um envio sem resposta, para mostrar no painel. */
+function push_ultimo_erro(?string $novo = null): ?string
+{
+    static $erro = null;
+    return $novo === null ? $erro : ($erro = $novo);
+}
+
 /**
  * Envia vários avisos ao mesmo tempo.
  * $envios: [chave => ['endpoint', 'p256dh', 'auth', 'mensagem' => texto JSON]].
@@ -150,7 +157,9 @@ function push_enviar(array $envios, int $validade = 172800): array
     if (!$chaves || !$envios) {
         return $codigos;
     }
-    $multi = curl_multi_init();
+    $disponivel = fn(string $f) => function_exists($f) && !in_array($f, array_map('trim', explode(',', (string) ini_get('disable_functions'))), true);
+    $emParalelo = $disponivel('curl_multi_init') && $disponivel('curl_multi_exec') && $disponivel('curl_multi_add_handle');
+    $multi = $emParalelo ? curl_multi_init() : null;
     $pedidos = [];
     foreach ($envios as $k => $e) {
         $corpo = push_cifrar($e['p256dh'], $e['auth'], $e['mensagem']);
@@ -174,20 +183,34 @@ function push_enviar(array $envios, int $validade = 172800): array
             CURLOPT_TIMEOUT => 12,
             CURLOPT_CONNECTTIMEOUT => 6,
         ]);
-        curl_multi_add_handle($multi, $c);
+        if ($multi) {
+            curl_multi_add_handle($multi, $c);
+        } else {
+            // Hospedagem sem envio em paralelo: um pedido de cada vez.
+            curl_exec($c);
+        }
         $pedidos[$k] = $c;
     }
-    do {
-        $estado = curl_multi_exec($multi, $rodando);
-        if ($rodando) {
-            curl_multi_select($multi, 1.0);
-        }
-    } while ($rodando && $estado === CURLM_OK);
+    if ($multi) {
+        do {
+            $estado = curl_multi_exec($multi, $rodando);
+            if ($rodando) {
+                $disponivel('curl_multi_select') ? curl_multi_select($multi, 1.0) : usleep(50000);
+            }
+        } while ($rodando && $estado === CURLM_OK);
+    }
     foreach ($pedidos as $k => $c) {
         $codigos[$k] = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
-        curl_multi_remove_handle($multi, $c);
+        if ($codigos[$k] === 0 && curl_error($c) !== '') {
+            push_ultimo_erro(curl_error($c));
+        }
+        if ($multi) {
+            curl_multi_remove_handle($multi, $c);
+        }
     }
-    curl_multi_close($multi);
+    if ($multi) {
+        curl_multi_close($multi);
+    }
     return $codigos;
 }
 
