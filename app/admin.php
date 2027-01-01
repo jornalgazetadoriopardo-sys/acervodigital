@@ -377,6 +377,8 @@ function adm_envio_concluir(): void
     $numero = trim((string) ($_POST['numero'] ?? '')) !== '' ? max(0, (int) $_POST['numero']) : null;
     $titulo = trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null;
     $descricao = trim(mb_substr((string) ($_POST['descricao'] ?? ''), 0, 300)) ?: null;
+    $chamadas = chamadas_para_guardar((string) ($_POST['chamadas'] ?? ''), $paginas);
+    $paginaManchete = pagina_manchete_do_pedido($paginas);
 
     foreach (['pdfs', 'capas'] as $pasta) {
         if (!is_dir(ARMAZENAMENTO . "/$pasta") && !@mkdir(ARMAZENAMENTO . "/$pasta", 0775, true)) {
@@ -411,9 +413,9 @@ function adm_envio_concluir(): void
     try {
         $temTexto = 0;
         q(
-            'INSERT INTO edicoes (slug, data_publicacao, numero, titulo, descricao, arquivo, capa, paginas, tamanho_bytes, tem_texto, publicada, criado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
-            [$slug, $data, $numero, $titulo, $descricao, $arquivo, $capa, $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), agora()]
+            'INSERT INTO edicoes (slug, data_publicacao, numero, titulo, descricao, pagina_manchete, chamadas, arquivo, capa, paginas, tamanho_bytes, tem_texto, publicada, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
+            [$slug, $data, $numero, $titulo, $descricao, $paginaManchete, $chamadas, $arquivo, $capa, $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), agora()]
         );
         $edicaoId = (int) $pdo->lastInsertId();
         $st = $pdo->prepare('INSERT INTO edicao_paginas (edicao_id, pagina, texto) VALUES (?, ?, ?)');
@@ -504,9 +506,11 @@ function adm_edicao_salvar(string $id): void
     }
     $slug = $data === $ed['data_publicacao'] ? $ed['slug'] : slug_livre($data, (int) $ed['id']);
     $numero = trim((string) ($_POST['numero'] ?? '')) !== '' ? max(0, (int) $_POST['numero']) : null;
-    q('UPDATE edicoes SET data_publicacao = ?, slug = ?, numero = ?, titulo = ?, descricao = ?, publicada = ? WHERE id = ?', [
+    q('UPDATE edicoes SET data_publicacao = ?, slug = ?, numero = ?, titulo = ?, descricao = ?, pagina_manchete = ?, chamadas = ?, publicada = ? WHERE id = ?', [
         $data, $slug, $numero, trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null,
-        trim(mb_substr((string) ($_POST['descricao'] ?? ''), 0, 300)) ?: null, empty($_POST['publicada']) ? 0 : 1, $ed['id'],
+        trim(mb_substr((string) ($_POST['descricao'] ?? ''), 0, 300)) ?: null,
+        pagina_manchete_do_pedido((int) $ed['paginas']), chamadas_para_guardar((string) ($_POST['chamadas'] ?? ''), (int) $ed['paginas']),
+        empty($_POST['publicada']) ? 0 : 1, $ed['id'],
     ]);
     mensagem($slug !== $ed['slug'] ? 'Edição salva. Como a data mudou, o link da edição também mudou.' : 'Edição salva.');
     redirecionar(url('admin/edicoes/' . $ed['id']));
@@ -559,6 +563,48 @@ function adm_edicao_pdf(string $id): void
     enviar_arquivo(ARMAZENAMENTO . '/pdfs/' . basename($ed['arquivo']), 'application/pdf', 'private, no-store');
 }
 
+/**
+ * Outras chamadas da capa, prontas para guardar: texto JSON [{"t": título, "p": página}] ou null.
+ * Aceita a lista lida do PDF (JSON) ou o texto do formulário, uma chamada por linha: "Título | 11".
+ */
+function chamadas_para_guardar(string $entrada, int $paginas): ?string
+{
+    $lista = json_decode($entrada, true);
+    if (!is_array($lista)) {
+        $lista = [];
+        foreach (preg_split('/\R/u', $entrada) as $linha) {
+            if (preg_match('/^(.*?)\s*\|\s*(\d{1,3})\s*$/u', $linha, $m)) {
+                $lista[] = ['titulo' => $m[1], 'pagina' => $m[2]];
+            } elseif (trim($linha) !== '') {
+                $lista[] = ['titulo' => $linha, 'pagina' => 0];
+            }
+        }
+    }
+    $limpas = [];
+    foreach (array_slice($lista, 0, 8) as $c) {
+        $titulo = is_array($c) ? trim(mb_substr(preg_replace('/\s+/u', ' ', (string) ($c['titulo'] ?? $c['t'] ?? '')), 0, 160)) : '';
+        $pagina = is_array($c) ? (int) ($c['pagina'] ?? $c['p'] ?? 0) : 0;
+        if ($titulo !== '') {
+            $limpas[] = ['t' => $titulo, 'p' => $pagina >= 1 && $pagina <= $paginas ? $pagina : 0];
+        }
+    }
+    return $limpas ? json_encode($limpas, JSON_UNESCAPED_UNICODE) : null;
+}
+
+/** Chamadas guardadas de uma edição: [['t' => título, 'p' => página ou 0]]. */
+function chamadas_da_edicao(array $ed): array
+{
+    $lista = json_decode((string) ($ed['chamadas'] ?? ''), true);
+    return is_array($lista) ? $lista : [];
+}
+
+/** Página da manchete informada no formulário (ou null). */
+function pagina_manchete_do_pedido(int $paginas): ?int
+{
+    $p = (int) ($_POST['pagina_manchete'] ?? 0);
+    return $p >= 1 && $p <= $paginas ? $p : null;
+}
+
 /** Refaz a capa e a imagem do link de uma edição já enviada; completa título, descrição e número se estiverem em branco. */
 function adm_edicao_imagens(string $id): void
 {
@@ -571,8 +617,10 @@ function adm_edicao_imagens(string $id): void
     }
     $limpo = fn(string $campo, int $max): ?string => trim(mb_substr((string) ($_POST[$campo] ?? ''), 0, $max)) ?: null;
     $numero = preg_match('/^\d{1,6}$/', (string) ($_POST['numero'] ?? '')) ? (int) $_POST['numero'] : null;
-    q('UPDATE edicoes SET capa = ?, titulo = COALESCE(titulo, ?), descricao = COALESCE(descricao, ?), numero = COALESCE(numero, ?) WHERE id = ?', [
-        $capa, $limpo('titulo', 200), $limpo('descricao', 300), $numero, $ed['id'],
+    q('UPDATE edicoes SET capa = ?, titulo = COALESCE(titulo, ?), descricao = COALESCE(descricao, ?), numero = COALESCE(numero, ?),
+            pagina_manchete = COALESCE(pagina_manchete, ?), chamadas = COALESCE(chamadas, ?) WHERE id = ?', [
+        $capa, $limpo('titulo', 200), $limpo('descricao', 300), $numero,
+        pagina_manchete_do_pedido((int) $ed['paginas']), chamadas_para_guardar((string) ($_POST['chamadas'] ?? ''), (int) $ed['paginas']), $ed['id'],
     ]);
     apagar_imagens($ed['capa']);
     json_resposta(['ok' => true]);
@@ -627,8 +675,10 @@ function adm_edicao_arquivo(string $id): void
                 }
             }
         }
-        q('UPDATE edicoes SET arquivo = ?, capa = ?, paginas = ?, tamanho_bytes = ?, tem_texto = ? WHERE id = ?', [
-            $arquivo, $capa ?? $ed['capa'], $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), $temTexto, $ed['id'],
+        // As chamadas da capa passam a ser as do arquivo novo (as páginas podem ter mudado).
+        q('UPDATE edicoes SET arquivo = ?, capa = ?, paginas = ?, tamanho_bytes = ?, tem_texto = ?, pagina_manchete = ?, chamadas = ? WHERE id = ?', [
+            $arquivo, $capa ?? $ed['capa'], $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), $temTexto,
+            pagina_manchete_do_pedido($paginas), chamadas_para_guardar((string) ($_POST['chamadas'] ?? ''), $paginas), $ed['id'],
         ]);
         $pdo->commit();
     } catch (Throwable $erro) {

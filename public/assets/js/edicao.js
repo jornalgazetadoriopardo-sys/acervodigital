@@ -30,6 +30,8 @@ async function refazerImagens(id, dizer) {
   form.set('titulo', lido.sugestao?.titulo || '');
   form.set('descricao', lido.sugestao?.descricao || '');
   form.set('numero', lido.sugestao?.numero || '');
+  form.set('chamadas', JSON.stringify(lido.sugestao?.chamadas || []));
+  form.set('pagina_manchete', String(lido.sugestao?.paginaTitulo || ''));
   await pedir(`${cfg.base}/${id}/imagens`, { method: 'POST', body: form }, cfg);
 }
 
@@ -214,6 +216,8 @@ if (formTroca) {
       form.set('tamanho', String(arquivo.size));
       form.set('paginas', String(lido.paginas));
       form.set('textos', JSON.stringify(lido.textos));
+      form.set('chamadas', JSON.stringify(lido.sugestao?.chamadas || []));
+      form.set('pagina_manchete', String(lido.sugestao?.paginaTitulo || ''));
       if (lido.capa) form.set('capa', lido.capa, 'capa.jpg');
       if (lido.previa) form.set('previa', lido.previa, 'previa.jpg');
       await pedir(`${cfg.base}/${cfg.id}/arquivo`, { method: 'POST', body: form }, cfg);

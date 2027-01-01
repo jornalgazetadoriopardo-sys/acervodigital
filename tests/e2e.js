@@ -66,8 +66,15 @@ const passo = (texto) => console.log('ok  ' + texto);
     descricao: 'Festa da virada teve queima de fogos, shows de bandas da cidade e praça de alimentação até de madrugada',
     data: '2026-12-31',
     numero: '1503',
+    paginaTitulo: 3,
+    // As outras chamadas da capa, cada uma com a página indicada ao pé dela; o anúncio (sem página) fica de fora.
+    chamadas: [
+      { titulo: 'Ponte metálica ganha nova iluminação', pagina: 2 },
+      { titulo: 'Safra de cebola supera expectativa dos produtores', pagina: 3 },
+      { titulo: 'Basquete: equipe local vence o clássico regional', pagina: 4 },
+    ],
   });
-  assert.deepEqual(leitura.capas['2019-03-15.pdf'], { titulo: 'Euclides da Cunha é tema de semana cultural', descricao: '', data: '2019-03-15', numero: '' });
+  assert.deepEqual(leitura.capas['2019-03-15.pdf'], { titulo: 'Euclides da Cunha é tema de semana cultural', descricao: '', data: '2019-03-15', numero: '', paginaTitulo: 0, chamadas: [] });
   assert.equal(leitura.capas['especial sem data.pdf'].titulo, 'Memória: as enchentes históricas do Rio Pardo');
   assert.equal(leitura.capas['especial sem data.pdf'].data, '');
   passo('leitura da capa acha manchete, subtítulo, data e número');
@@ -115,6 +122,16 @@ const passo = (texto) => console.log('ok  ' + texto);
     .map((sel) => document.querySelector(sel).getBoundingClientRect().top + window.scrollY));
   assert.deepEqual(ordem, [...ordem].sort((a, b) => a - b), 'ordem dos blocos no celular: ' + ordem.map(Math.round));
   assert.equal(await c.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sem rolagem para os lados');
+  // Chamadas da capa, lidas do PDF no envio, com link direto para a página da matéria.
+  assert.deepEqual(await c.locator('.chamadas li a').evaluateAll((as) => as.map((a) => [a.querySelector('.chamadas__texto').textContent, a.getAttribute('href')])), [
+    ['Ponte metálica ganha nova iluminação', '/edicao/2026-12-31?p=2'],
+    ['Safra de cebola supera expectativa dos produtores', '/edicao/2026-12-31?p=3'],
+    ['Basquete: equipe local vence o clássico regional', '/edicao/2026-12-31?p=4'],
+  ]);
+  assert.equal(await c.locator('.vitrine__titulo a').getAttribute('href'), '/edicao/2026-12-31?p=3');
+  // Capa sem "Página N": a página vem da matéria com o mesmo título dentro da edição.
+  assert.equal(require('child_process').execFileSync('mariadb', ['--default-character-set=utf8mb4', 'acervo_teste', '-N', '-e', "SELECT chamadas FROM edicoes WHERE slug = '2026-12-24'"]).toString().trim(),
+    '[{"t":"Santa Casa inaugura ala de pediatria","p":2},{"t":"Coral municipal apresenta cantata na matriz","p":3},{"t":"Vila Pereira recebe mutirão de limpeza","p":4}]');
   // Calendário: os dias com edição são links; os outros, não.
   const dias = async () => (await c.locator('#calendario td a').allTextContents()).join(',');
   await c.locator('#calendario td a').first().waitFor();

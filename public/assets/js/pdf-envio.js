@@ -1,7 +1,7 @@
 // Parte comum ao envio de edições e à troca do PDF de uma edição:
 // leitura do PDF no navegador (texto, capa, imagem do link) e envio em pedaços.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.js';
-import { itensDaPagina, analisarCapa } from './capa.js';
+import { itensDaPagina, analisarCapa, paginaDoTitulo } from './capa.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.js', import.meta.url).href;
 
@@ -53,6 +53,12 @@ export async function lerPdf(arquivo, aoAvancar, cfg) {
 
     const primeira = await pdf.getPage(1);
     const sugestao = await sugestaoDaCapa(primeira, cfg);
+    // Chamadas sem "Página N" na capa: a página é a da matéria que tem o mesmo título. Sem página certa, a chamada sai.
+    if (sugestao.titulo && !sugestao.paginaTitulo) sugestao.paginaTitulo = paginaDoTitulo(sugestao.titulo, textos);
+    sugestao.chamadas = sugestao.chamadas
+      .map((c) => ({ titulo: c.titulo, pagina: c.pagina || paginaDoTitulo(c.titulo, textos) }))
+      .filter((c) => c.pagina >= 1 && c.pagina <= pdf.numPages);
+    if (sugestao.paginaTitulo > pdf.numPages) sugestao.paginaTitulo = 0;
     const base = primeira.getViewport({ scale: 1 });
     const vp = primeira.getViewport({ scale: 640 / base.width });
     const canvas = document.createElement('canvas');

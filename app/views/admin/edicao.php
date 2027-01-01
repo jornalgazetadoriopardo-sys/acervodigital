@@ -114,6 +114,8 @@
     <label class="campo"><span class="campo__nome">Número</span><input type="number" name="numero" min="0" value="<?= e($ed['numero'] ?? '') ?>"></label>
     <label class="campo campo--cresce"><span class="campo__nome">Título de destaque <small>a manchete; aparece no link do WhatsApp</small></span><input type="text" name="titulo" maxlength="200" value="<?= e($ed['titulo'] ?? '') ?>"></label>
     <label class="campo campo--inteira"><span class="campo__nome">Descrição breve <small>uma ou duas frases sobre a edição; aparece abaixo do título no link</small></span><textarea name="descricao" maxlength="300" rows="2"><?= e($ed['descricao'] ?? '') ?></textarea></label>
+    <label class="campo"><span class="campo__nome">Página da manchete <small>em branco, o título abre a edição na capa</small></span><input type="number" name="pagina_manchete" min="1" max="<?= (int) $ed['paginas'] ?>" value="<?= e((string) ($ed['pagina_manchete'] ?? '')) ?>"></label>
+    <label class="campo campo--inteira"><span class="campo__nome">Outras chamadas da capa <small>uma por linha, no formato "Título | página"; aparecem na página inicial com o link para a matéria</small></span><textarea name="chamadas" rows="5"><?= e(implode("\n", array_map(fn($c) => $c['t'] . ($c['p'] ? ' | ' . $c['p'] : ''), chamadas_da_edicao($ed)))) ?></textarea></label>
     <label class="campo campo--caixa"><input type="checkbox" name="publicada" value="1"<?= $ed['publicada'] ? ' checked' : '' ?>><span>Visível no site</span></label>
     <button type="submit" class="botao">Salvar</button>
   </form>

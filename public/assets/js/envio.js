@@ -65,6 +65,9 @@ async function enviarItem(item) {
   form.set('textos', JSON.stringify(lido.textos));
   if (document.getElementById('permitir-repetida').checked) form.set('permitir_repetida', '1');
   form.set('descricao', item.campoDescricao.value.trim());
+  form.set('chamadas', JSON.stringify(lido.sugestao?.chamadas || []));
+  // A página da manchete só vale se o título ainda é o que foi lido na capa.
+  if (lido.sugestao?.paginaTitulo && item.campoTitulo.value.trim() === lido.sugestao.titulo) form.set('pagina_manchete', String(lido.sugestao.paginaTitulo));
   if (lido.capa) form.set('capa', lido.capa, 'capa.jpg');
   if (lido.previa) form.set('previa', lido.previa, 'previa.jpg');
   return pedir(cfg.concluir, { method: 'POST', body: form }, cfg);

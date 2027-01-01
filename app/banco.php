@@ -68,7 +68,7 @@ function instalar_esquema(PDO $pdo): void
 }
 
 /** Aumente este número sempre que atualizar_esquema() ganhar colunas novas. */
-const VERSAO_ESQUEMA = 4;
+const VERSAO_ESQUEMA = 5;
 
 /** Acrescenta colunas criadas em versões mais novas a um banco já instalado. */
 function atualizar_esquema(PDO $pdo): void
@@ -83,7 +83,11 @@ function atualizar_esquema(PDO $pdo): void
             'ultimo_acesso_em' => 'DATETIME NULL',
         ],
         'leitores' => ['bloqueado' => 'TINYINT(1) NOT NULL DEFAULT 0 AFTER origem'],
-        'edicoes' => ['descricao' => 'VARCHAR(300) NULL AFTER titulo'],
+        'edicoes' => [
+            'descricao' => 'VARCHAR(300) NULL AFTER titulo',
+            'pagina_manchete' => 'SMALLINT UNSIGNED NULL AFTER descricao',
+            'chamadas' => 'TEXT NULL AFTER pagina_manchete',
+        ],
         'sessoes_leitura' => [
             'dispositivo' => 'VARCHAR(20) NULL AFTER celular',
             'sistema' => 'VARCHAR(20) NULL AFTER dispositivo',

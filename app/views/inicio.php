@@ -30,13 +30,29 @@
           <p class="vitrine__rotulo">Edição mais recente</p>
           <?php if ($destaque['titulo']): ?>
             <p class="vitrine__data"><?= e($dataDestaque) ?></p>
-            <h1 class="vitrine__titulo"><?= e($destaque['titulo']) ?></h1>
+            <h1 class="vitrine__titulo"><?php if ($destaque['pagina_manchete']): ?><a href="<?= e(url('edicao/' . $destaque['slug'], ['p' => $destaque['pagina_manchete']])) ?>"><?= e($destaque['titulo']) ?></a><?php else: ?><?= e($destaque['titulo']) ?><?php endif; ?></h1>
           <?php else: ?>
             <h1 class="vitrine__titulo"><?= e($dataDestaque) ?></h1>
           <?php endif; ?>
           <?php if ($destaque['descricao']): ?><p class="vitrine__descricao"><?= e($destaque['descricao']) ?></p><?php endif; ?>
           <p class="vitrine__meta"><?= $destaque['numero'] ? 'Edição nº ' . e($destaque['numero']) . ', ' : '' ?><?= (int) $destaque['paginas'] ?> páginas</p>
           <a class="botao botao--claro" href="<?= e($linkDestaque) ?>">Ler esta edição</a>
+          <?php if ($chamadas = chamadas_da_edicao($destaque)): ?>
+          <nav class="chamadas" aria-labelledby="chamadas-titulo">
+            <h2 class="chamadas__titulo" id="chamadas-titulo">Também nesta edição</h2>
+            <ul>
+              <?php foreach ($chamadas as $c): ?>
+              <li>
+                <?php if ($c['p']): ?>
+                  <a href="<?= e(url('edicao/' . $destaque['slug'], ['p' => $c['p']])) ?>"><span class="chamadas__texto"><?= e($c['t']) ?></span> <span class="chamadas__pagina">pág. <?= (int) $c['p'] ?></span></a>
+                <?php else: ?>
+                  <span class="chamadas__texto"><?= e($c['t']) ?></span>
+                <?php endif; ?>
+              </li>
+              <?php endforeach; ?>
+            </ul>
+          </nav>
+          <?php endif; ?>
         </div>
       </div>
     </div>

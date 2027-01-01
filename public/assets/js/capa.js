@@ -27,7 +27,7 @@ function linhas(itens) {
   for (const it of ordenados) {
     const l = saida.findLast((c) => parecido(c.tamanho, it.tamanho)
       && Math.abs(c.topo - it.topo) < it.tamanho * 0.45
-      && it.x - c.fim < it.tamanho * 3 && it.x >= c.x - it.tamanho);
+      && it.x - c.fim < it.tamanho * 0.7 && it.x >= c.x - it.tamanho); // espaço maior que isso é a calha entre duas colunas
     if (l) {
       const espaco = it.x - l.fim > it.tamanho * 0.12 && !l.texto.endsWith(' ') && !it.texto.startsWith(' ');
       l.texto += (espaco ? ' ' : '') + it.texto;
@@ -85,10 +85,11 @@ export function numeroDoTexto(texto) {
 
 /**
  * Sugestão para a capa. `itens` vem de itensDaPagina(); `nomeJornal` evita confundir o logotipo com a manchete.
- * Devolve { titulo, descricao, data, numero } (cada campo pode vir vazio).
+ * Devolve { titulo, descricao, data, numero, paginaTitulo, chamadas } (cada campo pode vir vazio).
+ * `chamadas` são os outros títulos da capa: [{ titulo, pagina }], com a página indicada na capa ("Página 11") ou 0.
  */
 export function analisarCapa(itens, alturaPagina, nomeJornal = '') {
-  const vazio = { titulo: '', descricao: '', data: '', numero: '' };
+  const vazio = { titulo: '', descricao: '', data: '', numero: '', paginaTitulo: 0, chamadas: [] };
   if (!itens.length) return vazio;
   const ls = linhas(itens);
 
@@ -111,7 +112,8 @@ export function analisarCapa(itens, alturaPagina, nomeJornal = '') {
     const limpo = semAcento(t).replace(/[^a-z0-9]/g, '');
     return jornal.length >= 4 && limpo.includes(jornal) && limpo.length < jornal.length + 12;
   };
-  const candidatos = blocos(ls).filter((b) => {
+  const todos = blocos(ls);
+  const candidatos = todos.filter((b) => {
     const palavras = b.texto.split(' ').filter((p) => /\p{L}{2,}/u.test(p)).length;
     return palavras >= 3 && b.texto.length >= 15 && !ehLogotipo(b.texto) && !dataDoTexto(b.texto);
   });
@@ -133,5 +135,65 @@ export function analisarCapa(itens, alturaPagina, nomeJornal = '') {
     .sort((a, b) => a.topo - b.topo)[0];
 
   const cortar = (t, n) => (t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t);
-  return { titulo: cortar(manchete.texto, 200), descricao: subtitulo ? cortar(subtitulo.texto, 300) : '', data, numero };
+
+  // Outras chamadas da capa. O sinal mais seguro é a indicação "Página 11" que fecha cada chamada:
+  // o título é o texto de letra maior logo acima dela, na mesma coluna. Anúncios não têm essa indicação e ficam de fora.
+  const refs = ls.map((l) => {
+    const m = l.texto.trim().match(/^(?:p[áa]gs?\.?|p[áa]ginas?)\s*(\d{1,3})(?:\s*(?:e|a|-|–|,|\/)\s*\d{1,3})*\.?$/i);
+    return m ? { pagina: +m[1], x: l.x, fim: l.fim, topo: l.topo } : null;
+  }).filter(Boolean);
+  const titulos = todos.filter((b) => {
+    const palavras = b.texto.split(' ').filter((p) => /\p{L}{2,}/u.test(p)).length;
+    return palavras >= 2 && b.texto.length >= 10 && b.tamanho >= corpo * 1.25 && !ehLogotipo(b.texto) && !dataDoTexto(b.texto)
+      && !/^(?:p[áa]gs?\.?|p[áa]ginas?)\s*\d/i.test(b.texto);
+  });
+  const naColuna = (b, r) => {
+    const meio = (r.x + r.fim) / 2;
+    const folga = (b.fim - b.x) * 0.35 + 20;
+    return meio >= b.x - 5 && meio <= b.fim + folga; // a indicação fica à direita, no pé da coluna do título
+  };
+  const usados = new Set();
+  let paginaTitulo = 0;
+  const chamadas = [];
+  for (const r of [...refs].sort((a, b) => a.topo - b.topo)) {
+    const zona = titulos.filter((b) => !usados.has(b) && b !== subtitulo
+      && b.topo < r.topo && r.topo - b.base < alturaPagina * 0.3 && naColuna(b, r)
+      && !refs.some((o) => o !== r && o.topo > b.topo && o.topo < r.topo && naColuna(b, o)));
+    // Entre os títulos possíveis, vale a coluna que começa mais perto da indicação; nela, o de letra maior.
+    const maisADireita = Math.max(...zona.map((b) => b.x));
+    const dono = zona.filter((b) => b.x >= maisADireita - 30).sort((a, b) => b.tamanho - a.tamanho || b.base - a.base)[0];
+    if (!dono) continue;
+    usados.add(dono);
+    if (dono === manchete) paginaTitulo = r.pagina;
+    else chamadas.push({ titulo: cortar(dono.texto, 160), pagina: r.pagina, topo: dono.topo, x: dono.x });
+  }
+  if (!refs.length) {
+    // Capa sem indicação de página: ficam os títulos de letra grande; a página é procurada depois, no texto da edição.
+    for (const b of titulos) {
+      const palavras = b.texto.split(' ').filter((p) => /\p{L}{2,}/u.test(p)).length;
+      if (b !== manchete && b !== subtitulo && b.tamanho >= corpo * 1.5 && palavras >= 3) {
+        chamadas.push({ titulo: cortar(b.texto, 160), pagina: 0, topo: b.topo, x: b.x });
+      }
+    }
+  }
+  chamadas.sort((a, b) => a.topo - b.topo || a.x - b.x);
+  return {
+    titulo: cortar(manchete.texto, 200), descricao: subtitulo ? cortar(subtitulo.texto, 300) : '', data, numero, paginaTitulo,
+    chamadas: chamadas.slice(0, 8).map(({ titulo, pagina }) => ({ titulo, pagina })),
+  };
+}
+
+/** Procura em que página (da 2 em diante) está a matéria de um título: a que contém quase todas as palavras dele. */
+export function paginaDoTitulo(titulo, textos) {
+  const palavras = [...new Set(semAcento(titulo).split(/[^a-z0-9]+/).filter((p) => p.length >= 4))];
+  if (palavras.length < 3) return 0;
+  let melhor = 0;
+  let nota = 0.74;
+  textos.forEach((texto, i) => {
+    if (i === 0) return;
+    const limpo = ' ' + semAcento(texto).replace(/[^a-z0-9]+/g, ' ') + ' ';
+    const achadas = palavras.filter((p) => limpo.includes(' ' + p + ' ')).length / palavras.length;
+    if (achadas > nota) { nota = achadas; melhor = i + 1; }
+  });
+  return melhor;
 }
