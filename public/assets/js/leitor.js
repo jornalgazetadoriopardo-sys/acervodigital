@@ -2,6 +2,7 @@
 // e conta quantos segundos o leitor passa em cada página.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.js';
 import { blocosDaPagina, blocoNoPonto, frases } from './texto.js';
+import { qrDaPagina } from './qr.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.js', import.meta.url).href;
 
@@ -71,6 +72,7 @@ async function desenhar(n) {
     await folha.tarefa.promise;
     folha.pronta = zoomNoInicio === zoom;
     folha.el.classList.add('folha--pronta');
+    procurarQr(n);
   } catch (erro) {
     if (erro?.name !== 'RenderingCancelledException') console.error(erro);
   } finally {
@@ -231,6 +233,149 @@ caixa.addEventListener('pointerup', (ev) => {
 });
 let toqueSimples = 0;
 
+// ---------- QR codes: botão com o link em cima do código ----------
+
+const filaQr = [];
+let lendoQr = false;
+
+function procurarQr(n) {
+  const folha = folhas[n - 1];
+  if (folha.qr) return;
+  folha.qr = true;
+  filaQr.push(n);
+  if (!lendoQr) setTimeout(proximoQr, 400);
+}
+
+async function proximoQr() {
+  const n = filaQr.shift();
+  if (n === undefined) { lendoQr = false; return; }
+  lendoQr = true;
+  try {
+    const codigos = await qrDaPagina(await pdf.getPage(n));
+    for (const c of codigos) {
+      const a = document.createElement('a');
+      a.className = 'folha__qr';
+      a.href = c.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      const site = new URL(c.url).hostname.replace(/^www\./, '');
+      a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span>';
+      a.querySelector('span').textContent = 'Abrir ' + site;
+      a.setAttribute('aria-label', `Abrir o link do QR code: ${site} (abre em nova janela)`);
+      a.style.top = `${c.y1 * 100}%`;
+      a.style.left = '50%';
+      folhas[n - 1].el.append(a);
+      // Fica centrado no código, sem sair pela borda da página.
+      const meio = a.offsetWidth / 2 + 4;
+      a.style.left = `clamp(${meio}px, ${((c.x0 + c.x1) / 2) * 100}%, calc(100% - ${meio}px))`;
+    }
+  } catch (erro) {
+    console.error(erro);
+  }
+  setTimeout(proximoQr, 150);
+}
+
+// ---------- Tela acesa enquanto o aparelho lê ou rola sozinho ----------
+
+let telaAcesa = null;
+async function manterTelaAcesa(sim) {
+  try {
+    if (sim && !telaAcesa && navigator.wakeLock) {
+      telaAcesa = await navigator.wakeLock.request('screen');
+      telaAcesa.addEventListener('release', () => { telaAcesa = null; });
+    } else if (!sim && telaAcesa) {
+      await telaAcesa.release();
+    }
+  } catch { /* o aparelho não deixou; segue normalmente */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (narrador.ligado || (rolagem.ligada && !rolagem.pausada))) manterTelaAcesa(true);
+});
+
+// ---------- Rolagem automática ----------
+
+const painelRolagem = document.getElementById('rolagem');
+const botaoRolar = document.getElementById('rolar');
+const botaoRolagemPausa = document.getElementById('rolagem-pausa');
+const textoRitmo = document.getElementById('rolagem-ritmo');
+const PASSOS = [12, 20, 32, 48, 70, 100, 140]; // pixels por segundo
+const rolagem = { ligada: false, pausada: false, passo: 2, resto: 0, antes: 0, segurando: false, quadro: 0 };
+
+function quadroDaRolagem(agora) {
+  if (!rolagem.ligada) return;
+  rolagem.quadro = requestAnimationFrame(quadroDaRolagem);
+  const dt = Math.min(agora - rolagem.antes, 100);
+  rolagem.antes = agora;
+  if (rolagem.pausada || rolagem.segurando || document.visibilityState !== 'visible') return;
+  rolagem.resto += (PASSOS[rolagem.passo] * dt) / 1000;
+  const inteiro = Math.floor(rolagem.resto);
+  if (inteiro < 1) return;
+  rolagem.resto -= inteiro;
+  window.scrollBy({ top: inteiro, behavior: 'instant' });
+  ultimaAtividade = Date.now(); // acompanhar a rolagem conta como leitura
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+    pararRolagem();
+    avisar('Fim da edição');
+  }
+}
+
+function mostrarRitmo() {
+  textoRitmo.textContent = `Velocidade ${rolagem.passo + 1}`;
+  document.getElementById('rolagem-menos').disabled = rolagem.passo === 0;
+  document.getElementById('rolagem-mais').disabled = rolagem.passo === PASSOS.length - 1;
+}
+
+function pausarRolagem(pausar) {
+  rolagem.pausada = pausar;
+  botaoRolagemPausa.textContent = pausar ? 'Continuar' : 'Pausar';
+  manterTelaAcesa(!pausar);
+}
+
+function pararRolagem() {
+  rolagem.ligada = false;
+  cancelAnimationFrame(rolagem.quadro);
+  painelRolagem.hidden = true;
+  document.body.classList.remove('leitor--ouvindo');
+  botaoRolar.setAttribute('aria-pressed', 'false');
+  manterTelaAcesa(false);
+}
+
+function comecarRolagem() {
+  if (narrador.ligado) pararNarracao();
+  rolagem.ligada = true;
+  rolagem.resto = 0;
+  rolagem.antes = performance.now();
+  try { rolagem.passo = Math.min(PASSOS.length - 1, Math.max(0, Number(localStorage.getItem('acervo_rolagem') ?? 2))); } catch { /* usa o padrão */ }
+  pausarRolagem(false);
+  mostrarRitmo();
+  painelRolagem.hidden = false;
+  document.body.classList.add('leitor--ouvindo');
+  botaoRolar.setAttribute('aria-pressed', 'true');
+  rolagem.quadro = requestAnimationFrame(quadroDaRolagem);
+}
+
+function mudarRitmo(delta) {
+  rolagem.passo = Math.min(PASSOS.length - 1, Math.max(0, rolagem.passo + delta));
+  try { localStorage.setItem('acervo_rolagem', String(rolagem.passo)); } catch { /* sem armazenamento */ }
+  mostrarRitmo();
+}
+
+botaoRolar.addEventListener('click', () => { if (rolagem.ligada) pararRolagem(); else if (pdf) comecarRolagem(); });
+botaoRolagemPausa.addEventListener('click', () => pausarRolagem(!rolagem.pausada));
+document.getElementById('rolagem-parar').addEventListener('click', pararRolagem);
+document.getElementById('rolagem-menos').addEventListener('click', () => mudarRitmo(-1));
+document.getElementById('rolagem-mais').addEventListener('click', () => mudarRitmo(1));
+// Enquanto o dedo está na página, a rolagem espera; ao soltar, continua.
+caixa.addEventListener('pointerdown', () => { rolagem.segurando = true; });
+['pointerup', 'pointercancel'].forEach((tipo) => window.addEventListener(tipo, () => { rolagem.segurando = false; }));
+// Barra de espaço pausa e continua (no computador).
+window.addEventListener('keydown', (ev) => {
+  if (ev.code === 'Space' && rolagem.ligada && !/^(BUTTON|SELECT|INPUT|A)$/.test(ev.target.tagName)) {
+    ev.preventDefault();
+    pausarRolagem(!rolagem.pausada);
+  }
+});
+
 // ---------- Narração (voz do próprio aparelho) ----------
 
 const fala = window.speechSynthesis;
@@ -323,9 +468,12 @@ function pararNarracao() {
   painelVoz.hidden = true;
   document.body.classList.remove('leitor--ouvindo');
   botaoOuvir.setAttribute('aria-pressed', 'false');
+  manterTelaAcesa(false);
 }
 
 async function comecarNarracao() {
+  if (rolagem.ligada) pararRolagem();
+  manterTelaAcesa(true);
   narrador.ligado = true;
   narrador.pausado = false;
   botaoPausa.textContent = 'Pausar';
@@ -440,13 +588,21 @@ async function abrir() {
   }
   folhas.forEach((f) => { perto.observe(f.el); longe.observe(f.el); });
 
-  // Na primeira visita, conta ao leitor que o toque duplo aproxima a coluna.
+  // No primeiro acesso, mostra as dicas dos recursos do leitor.
   try {
-    if (!localStorage.getItem('acervo_dica_toque')) {
-      localStorage.setItem('acervo_dica_toque', '1');
-      setTimeout(() => avisar('Toque duas vezes num texto para aproximar a coluna', 6000), 1200);
+    if (localStorage.getItem('acervo_dicas') !== DICAS_VERSAO) {
+      localStorage.setItem('acervo_dicas', DICAS_VERSAO);
+      dicas.showModal();
     }
-  } catch { /* navegação privada: segue sem a dica */ }
+  } catch { /* navegação privada: segue sem as dicas */ }
 }
+
+// ---------- Dicas ----------
+
+const DICAS_VERSAO = '1'; // aumente quando entrar recurso novo, para as dicas aparecerem de novo
+const dicas = document.getElementById('dicas');
+if (!fala || !window.SpeechSynthesisUtterance) document.getElementById('dica-ouvir').hidden = true;
+document.getElementById('abrir-dicas').addEventListener('click', () => dicas.showModal());
+dicas.addEventListener('click', (ev) => { if (ev.target === dicas) dicas.close(); }); // toque fora fecha
 
 abrir();

@@ -144,6 +144,14 @@ const passo = (texto) => console.log('ok  ' + texto);
 
   // --- Leitor ---
   await c.locator('.folha--pronta').first().waitFor({ timeout: 30000 });
+  // Primeiro acesso: quadro de dicas dos recursos, que não volta a abrir sozinho.
+  await c.getByRole('heading', { name: 'Como ler a edição' }).waitFor();
+  await foto(c, '05a-leitor-dicas');
+  await c.getByRole('button', { name: 'Entendi' }).click();
+  assert.equal(await c.locator('#dicas').isVisible(), false);
+  assert.equal(await c.evaluate(() => localStorage.getItem('acervo_dicas')), '1');
+  await c.getByRole('button', { name: 'Dicas de uso' }).click();
+  await c.getByRole('button', { name: 'Entendi' }).click();
   assert.equal(await c.locator('.folha').count(), 4);
   await c.waitForTimeout(3500); // lê a página 1
   await foto(c, '05-leitor-celular');
@@ -273,6 +281,7 @@ const passo = (texto) => console.log('ok  ' + texto);
     await m.getByRole('checkbox').check();
     await m.getByRole('button', { name: /Ler a edição/ }).click();
     await m.locator('.folha[data-n="1"].folha--pronta').waitFor({ timeout: 30000 });
+    await m.getByRole('button', { name: 'Entendi' }).click();
     const zoomAtual = () => m.evaluate(() => Number(getComputedStyle(document.getElementById('paginas')).getPropertyValue('--zoom')));
     const caixa = await m.locator('.folha[data-n="1"]').boundingBox();
     // Primeira coluna de texto, na parte de baixo da capa.
@@ -309,7 +318,40 @@ const passo = (texto) => console.log('ok  ' + texto);
     await m.getByRole('button', { name: 'Parar' }).click();
     assert.equal(await m.locator('.folha__lendo').count(), 0);
     assert.equal(await m.locator('#narrador').isVisible(), false);
+
+    // QR code da página 2 vira botão com o link, abrindo em nova janela.
+    await m.locator('#ir-pagina').selectOption('2');
+    const qr = m.locator('.folha[data-n="2"] .folha__qr');
+    await qr.waitFor({ timeout: 30000 });
+    assert.equal(await qr.count(), 1);
+    assert.equal(await qr.getAttribute('href'), 'https://www.gazetadoriopardo.com.br/assine?o=qr');
+    assert.equal(await qr.getAttribute('target'), '_blank');
+    assert.match(await qr.textContent(), /Abrir gazetadoriopardo\.com\.br/);
+    assert.equal(await m.locator('.folha[data-n="1"] .folha__qr').count(), 0);
+    await foto(m, '18-leitor-qr');
+
+    // Rolagem automática: desce sozinha, pausa, continua, muda a velocidade e para.
+    await m.evaluate(() => window.scrollTo(0, 0));
+    await m.getByRole('button', { name: 'Rolagem automática' }).click();
+    await m.getByText('Velocidade 3').waitFor();
+    await m.waitForFunction(() => window.scrollY > 25);
+    await foto(m, '19-leitor-rolagem');
+    await m.getByRole('button', { name: 'Pausar' }).click();
+    const parado = await m.evaluate(() => window.scrollY);
+    await m.waitForTimeout(400);
+    assert.equal(await m.evaluate(() => window.scrollY), parado);
+    await m.getByRole('button', { name: 'Mais rápido' }).click();
+    await m.getByRole('button', { name: 'Mais rápido' }).click();
+    await m.getByText('Velocidade 5').waitFor();
+    await m.getByRole('button', { name: 'Continuar' }).click();
+    await m.waitForFunction((y) => window.scrollY > y + 40, parado);
+    await m.getByRole('button', { name: 'Parar' }).click();
+    const fim = await m.evaluate(() => window.scrollY);
+    await m.waitForTimeout(300);
+    assert.equal(await m.evaluate(() => window.scrollY), fim);
+    assert.equal(await m.locator('#rolagem').isVisible(), false);
     await ctx.close();
+    passo('QR code vira botão com link e a rolagem automática desce, pausa e muda de velocidade');
     passo('leitor aproxima a coluna com toque duplo e narra o texto em ordem de leitura');
   }
 
