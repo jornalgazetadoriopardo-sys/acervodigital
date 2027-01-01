@@ -79,8 +79,16 @@ async function lerPdf(arquivo, aoAvancar) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await primeira.render({ canvasContext: ctx, viewport: vp }).promise;
     const capa = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82));
+    // Recorte do alto da capa (cabeçalho e manchete) em 1200 x 630, para a prévia do link no WhatsApp.
+    const vpPrevia = primeira.getViewport({ scale: 1200 / base.width });
+    canvas.width = 1200;
+    canvas.height = 630;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 1200, 630);
+    await primeira.render({ canvasContext: ctx, viewport: vpPrevia }).promise;
+    const previa = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.8));
     canvas.width = 0;
-    return { textos, capa, paginas: pdf.numPages };
+    return { textos, capa, previa, paginas: pdf.numPages };
   } finally {
     await pdf.destroy();
   }
@@ -132,7 +140,9 @@ async function enviarItem(item) {
   form.set('paginas', String(lido.paginas));
   form.set('textos', JSON.stringify(lido.textos));
   if (document.getElementById('permitir-repetida').checked) form.set('permitir_repetida', '1');
+  form.set('descricao', item.campoDescricao.value.trim());
   if (lido.capa) form.set('capa', lido.capa, 'capa.jpg');
+  if (lido.previa) form.set('previa', lido.previa, 'previa.jpg');
   return pedir(cfg.concluir, { method: 'POST', body: form });
 }
 
@@ -177,13 +187,16 @@ function adicionar(arquivo) {
     estado: 'espera',
     campoData: campo('date', 'Data', dataDoNome(arquivo.name)),
     campoNumero: campo('number', 'Número', numeroDoNome(arquivo.name)),
-    campoTitulo: campo('text', 'Chamada de capa', ''),
+    campoTitulo: campo('text', 'Título de destaque', ''),
+    campoDescricao: campo('text', 'Descrição breve', ''),
   };
   item.campoNumero.min = '0';
   item.campoTitulo.maxLength = 200;
+  item.campoDescricao.maxLength = 300;
   celula(item.campoData);
   celula(item.campoNumero);
   celula(item.campoTitulo);
+  celula(item.campoDescricao);
 
   const tdSituacao = celula();
   tdSituacao.className = 'fila__situacao';
@@ -233,7 +246,7 @@ botao.addEventListener('click', async () => {
   for (const item of [...itens]) {
     if (!['espera', 'erro'].includes(item.estado) || !item.campoData.value) continue;
     item.estado = 'enviando';
-    [item.campoData, item.campoNumero, item.campoTitulo].forEach((c) => { c.disabled = true; });
+    [item.campoData, item.campoNumero, item.campoTitulo, item.campoDescricao].forEach((c) => { c.disabled = true; });
     try {
       const r = await enviarItem(item);
       item.estado = 'ok';
@@ -248,7 +261,7 @@ botao.addEventListener('click', async () => {
     } catch (erro) {
       item.estado = 'erro';
       item.situacao(erro.message, 'erro');
-      [item.campoData, item.campoNumero, item.campoTitulo].forEach((c) => { c.disabled = false; });
+      [item.campoData, item.campoNumero, item.campoTitulo, item.campoDescricao].forEach((c) => { c.disabled = false; });
     }
     atualizarResumo();
   }

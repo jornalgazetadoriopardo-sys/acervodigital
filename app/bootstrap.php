@@ -33,6 +33,7 @@ function despachar(): void
         ['GET',  '#^/edicao/([a-z0-9-]+)$#', 'pub_edicao'],
         ['GET',  '#^/edicao/([a-z0-9-]+)/pdf$#', 'pub_pdf'],
         ['GET',  '#^/capa/([a-z0-9-]+)\.jpg$#', 'pub_capa'],
+        ['GET',  '#^/previa/([a-z0-9-]+)\.jpg$#', 'pub_previa'],
         ['GET',  '#^/busca$#', 'pub_busca'],
         ['GET',  '#^/ir$#', 'pub_ir_data'],
         ['POST', '#^/cadastro$#', 'pub_cadastro'],

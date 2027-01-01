@@ -110,3 +110,14 @@ code { background: var(--papel); padding: 0.1em 0.35em; border-radius: 3px; font
   .historico summary { grid-template-columns: 1fr; }
   .historico__tempo { text-align: left; }
 }
+
+/* Prévia do link no WhatsApp */
+.compartilhar h3 { font-size: 1rem; margin: 1.4rem 0 0.7rem; }
+.previa-zap { max-width: 24rem; background: #e7ffdb; border-radius: 10px; padding: 0.35rem; margin-bottom: 0.9rem; box-shadow: 0 1px 1px rgb(0 0 0 / 0.15); }
+.previa-zap img { width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; object-position: top; border-radius: 7px 7px 0 0; }
+.previa-zap__texto { display: flex; flex-direction: column; gap: 0.15rem; background: #d3f3c4; padding: 0.55rem 0.7rem; border-radius: 0 0 7px 7px; font-size: 0.9rem; line-height: 1.35; }
+.previa-zap__texto strong { font-size: 0.97rem; }
+.previa-zap__texto span { color: #3b4a3a; }
+.previa-zap__texto small { color: #5f6f5d; }
+.form-linha .campo--inteira { flex: 1 1 100%; }
+.campo textarea { width: 100%; border: 1.5px solid var(--tinta); border-radius: var(--raio); padding: 0.6rem 0.8rem; background: var(--branco); resize: vertical; }

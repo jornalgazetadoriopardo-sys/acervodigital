@@ -259,6 +259,7 @@ function adm_envio_concluir(): void
     $paginas = max(1, min(600, (int) ($_POST['paginas'] ?? count($textos))));
     $numero = trim((string) ($_POST['numero'] ?? '')) !== '' ? max(0, (int) $_POST['numero']) : null;
     $titulo = trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null;
+    $descricao = trim(mb_substr((string) ($_POST['descricao'] ?? ''), 0, 300)) ?: null;
 
     foreach (['pdfs', 'capas'] as $pasta) {
         if (!is_dir(ARMAZENAMENTO . "/$pasta") && !@mkdir(ARMAZENAMENTO . "/$pasta", 0775, true)) {
@@ -275,6 +276,13 @@ function adm_envio_concluir(): void
         if ($info && $info[2] === IMAGETYPE_JPEG) {
             $capa = "$slug-$sufixo.jpg";
             move_uploaded_file($_FILES['capa']['tmp_name'], ARMAZENAMENTO . '/capas/' . $capa);
+            // Recorte do alto da capa (1200 x 630) para a prévia do link no WhatsApp.
+            if (isset($_FILES['previa']) && $_FILES['previa']['error'] === UPLOAD_ERR_OK && $_FILES['previa']['size'] < 1_000_000) {
+                $infoPrevia = @getimagesize($_FILES['previa']['tmp_name']);
+                if ($infoPrevia && $infoPrevia[2] === IMAGETYPE_JPEG) {
+                    move_uploaded_file($_FILES['previa']['tmp_name'], ARMAZENAMENTO . "/capas/$slug-$sufixo-previa.jpg");
+                }
+            }
         }
     }
     if (!rename($temp, ARMAZENAMENTO . '/pdfs/' . $arquivo)) {
@@ -286,9 +294,9 @@ function adm_envio_concluir(): void
     try {
         $temTexto = 0;
         q(
-            'INSERT INTO edicoes (slug, data_publicacao, numero, titulo, arquivo, capa, paginas, tamanho_bytes, tem_texto, publicada, criado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
-            [$slug, $data, $numero, $titulo, $arquivo, $capa, $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), agora()]
+            'INSERT INTO edicoes (slug, data_publicacao, numero, titulo, descricao, arquivo, capa, paginas, tamanho_bytes, tem_texto, publicada, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)',
+            [$slug, $data, $numero, $titulo, $descricao, $arquivo, $capa, $paginas, filesize(ARMAZENAMENTO . '/pdfs/' . $arquivo), agora()]
         );
         $edicaoId = (int) $pdo->lastInsertId();
         $st = $pdo->prepare('INSERT INTO edicao_paginas (edicao_id, pagina, texto) VALUES (?, ?, ?)');
@@ -308,6 +316,7 @@ function adm_envio_concluir(): void
         @unlink(ARMAZENAMENTO . '/pdfs/' . $arquivo);
         if ($capa) {
             @unlink(ARMAZENAMENTO . '/capas/' . $capa);
+            @unlink(ARMAZENAMENTO . "/capas/$slug-$sufixo-previa.jpg");
         }
         error_log('Acervo: falha ao cadastrar edição: ' . $erro->getMessage());
         json_resposta(['erro' => 'Não foi possível gravar a edição no banco de dados.'], 500);
@@ -362,6 +371,7 @@ function adm_edicao(string $id): void
         'aba' => 'edicoes',
         'mensagem' => mensagem(),
         'linkWhats' => url_completa('edicao/' . $ed['slug'], ['o' => 'whatsapp']),
+        'previa' => previa_da_edicao($ed),
     ]);
 }
 
@@ -377,8 +387,9 @@ function adm_edicao_salvar(string $id): void
     }
     $slug = $data === $ed['data_publicacao'] ? $ed['slug'] : slug_livre($data, (int) $ed['id']);
     $numero = trim((string) ($_POST['numero'] ?? '')) !== '' ? max(0, (int) $_POST['numero']) : null;
-    q('UPDATE edicoes SET data_publicacao = ?, slug = ?, numero = ?, titulo = ?, publicada = ? WHERE id = ?', [
-        $data, $slug, $numero, trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null, empty($_POST['publicada']) ? 0 : 1, $ed['id'],
+    q('UPDATE edicoes SET data_publicacao = ?, slug = ?, numero = ?, titulo = ?, descricao = ?, publicada = ? WHERE id = ?', [
+        $data, $slug, $numero, trim(mb_substr((string) ($_POST['titulo'] ?? ''), 0, 200)) ?: null,
+        trim(mb_substr((string) ($_POST['descricao'] ?? ''), 0, 300)) ?: null, empty($_POST['publicada']) ? 0 : 1, $ed['id'],
     ]);
     mensagem($slug !== $ed['slug'] ? 'Edição salva. Como a data mudou, o link da edição também mudou.' : 'Edição salva.');
     redirecionar(url('admin/edicoes/' . $ed['id']));
@@ -393,6 +404,7 @@ function adm_edicao_excluir(string $id): void
     @unlink(ARMAZENAMENTO . '/pdfs/' . basename($ed['arquivo']));
     if ($ed['capa']) {
         @unlink(ARMAZENAMENTO . '/capas/' . basename($ed['capa']));
+        @unlink(ARMAZENAMENTO . '/capas/' . preg_replace('/\.jpg$/', '-previa.jpg', basename($ed['capa'])));
     }
     mensagem('Edição de ' . data_curta($ed['data_publicacao']) . ' excluída.');
     redirecionar(url('admin/edicoes'));

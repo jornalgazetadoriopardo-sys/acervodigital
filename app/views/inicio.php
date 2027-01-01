@@ -4,7 +4,7 @@
     <p>Nenhuma edição foi publicada por enquanto. Volte em breve.</p>
   </section>
 <?php else:
-  $ogImagem = $destaque['capa'] ? url_completa('capa/' . $destaque['slug'] . '.jpg') : null;
+  $ogImagem = $destaque['capa'] ? url_completa('previa/' . $destaque['slug'] . '.jpg') : null;
   $pilha = array_slice($recentes, 0, 2);
 ?>
   <section class="vitrine">

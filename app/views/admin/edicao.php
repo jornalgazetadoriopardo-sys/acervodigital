@@ -10,9 +10,20 @@
   <div class="compartilhar__linha">
     <input type="text" id="link-whats" value="<?= e($linkWhats) ?>" readonly aria-label="Link da edição">
     <button type="button" class="botao" id="copiar-link">Copiar link</button>
-    <a class="botao botao--contorno" href="https://wa.me/?text=<?= e(rawurlencode(config('nome_site') . ', edição de ' . data_extenso($ed['data_publicacao'], false) . ': ' . $linkWhats)) ?>" target="_blank" rel="noopener">Abrir no WhatsApp</a>
+    <a class="botao botao--contorno" href="https://wa.me/?text=<?= e(rawurlencode(($ed['titulo'] ? '*' . $ed['titulo'] . "*\n" : '') . config('nome_site') . ', edição de ' . data_extenso($ed['data_publicacao'], false) . "\n" . $linkWhats)) ?>" target="_blank" rel="noopener">Abrir no WhatsApp</a>
   </div>
-  <p class="apoio">Use sempre este link: é por ele que o painel sabe que o leitor veio do WhatsApp. A capa aparece na prévia da mensagem.</p>
+  <p class="apoio">Use sempre este link: é por ele que o painel sabe que o leitor veio do WhatsApp.</p>
+
+  <h3>Como o link aparece na conversa</h3>
+  <div class="previa-zap">
+    <?php if ($previa['imagem']): ?><img src="<?= e($previa['imagem']) ?>" alt="Imagem da prévia" width="<?= (int) $previa['largura'] ?>" height="<?= (int) $previa['altura'] ?>"><?php endif; ?>
+    <div class="previa-zap__texto">
+      <strong><?= e($previa['titulo']) ?></strong>
+      <span><?= e($previa['descricao']) ?></span>
+      <small><?= e($_SERVER['HTTP_HOST'] ?? '') ?></small>
+    </div>
+  </div>
+  <p class="apoio">O título e a descrição vêm dos campos “Título de destaque” e “Descrição breve”, mais abaixo. O WhatsApp guarda a prévia por um tempo: se você mudar o texto depois de já ter colado o link em alguma conversa, a prévia antiga pode continuar aparecendo.</p>
 </section>
 
 <dl class="numeros">
@@ -81,7 +92,8 @@
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label class="campo"><span class="campo__nome">Data</span><input type="date" name="data" value="<?= e($ed['data_publicacao']) ?>" required></label>
     <label class="campo"><span class="campo__nome">Número</span><input type="number" name="numero" min="0" value="<?= e($ed['numero'] ?? '') ?>"></label>
-    <label class="campo campo--cresce"><span class="campo__nome">Chamada de capa <small>opcional</small></span><input type="text" name="titulo" maxlength="200" value="<?= e($ed['titulo'] ?? '') ?>"></label>
+    <label class="campo campo--cresce"><span class="campo__nome">Título de destaque <small>a manchete; aparece no link do WhatsApp</small></span><input type="text" name="titulo" maxlength="200" value="<?= e($ed['titulo'] ?? '') ?>"></label>
+    <label class="campo campo--inteira"><span class="campo__nome">Descrição breve <small>uma ou duas frases sobre a edição; aparece abaixo do título no link</small></span><textarea name="descricao" maxlength="300" rows="2"><?= e($ed['descricao'] ?? '') ?></textarea></label>
     <label class="campo campo--caixa"><input type="checkbox" name="publicada" value="1"<?= $ed['publicada'] ? ' checked' : '' ?>><span>Visível no site</span></label>
     <button type="submit" class="botao">Salvar</button>
   </form>

@@ -62,6 +62,7 @@ function instalar_esquema(PDO $pdo): void
 function atualizar_esquema(PDO $pdo): void
 {
     $novas = [
+        'edicoes' => ['descricao' => 'VARCHAR(300) NULL AFTER titulo'],
         'sessoes_leitura' => [
             'dispositivo' => 'VARCHAR(20) NULL AFTER celular',
             'sistema' => 'VARCHAR(20) NULL AFTER dispositivo',

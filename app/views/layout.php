@@ -9,15 +9,11 @@ $descricao = $descricao ?? 'Leia as edições da ' . $nomeSite . ' e pesquise ma
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($titulo) ?></title>
-<meta name="description" content="<?= e($descricao) ?>">
-<meta property="og:site_name" content="<?= e($nomeSite) ?>">
-<meta property="og:title" content="<?= e($ogTitulo ?? $titulo) ?>">
-<meta property="og:description" content="<?= e($descricao) ?>">
-<meta property="og:type" content="website">
-<?php if (!empty($ogImagem)): ?>
-<meta property="og:image" content="<?= e($ogImagem) ?>">
-<meta name="twitter:card" content="summary_large_image">
-<?php endif; ?>
+<meta name="description" content="<?= e($og['descricao'] ?? $descricao) ?>">
+<?php
+$og = $og ?? ['titulo' => $titulo, 'descricao' => $descricao, 'imagem' => $ogImagem ?? null, 'largura' => null, 'altura' => null, 'url' => url_completa(caminho_pedido())];
+require __DIR__ . '/_og.php';
+?>
 <link rel="preload" href="<?= e(url('assets/fontes/bricolage-grotesque-latin-wght-normal.woff2')) ?>" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="<?= e(asset('css/acervo.css')) ?>">
 </head>

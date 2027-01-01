@@ -9,10 +9,7 @@ $dataTexto = data_extenso($ed['data_publicacao'], false);
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e("Edição de $dataTexto | $nomeSite") ?></title>
 <meta name="robots" content="noindex">
-<meta property="og:site_name" content="<?= e($nomeSite) ?>">
-<meta property="og:title" content="<?= e("$nomeSite: edição de $dataTexto") ?>">
-<meta property="og:description" content="<?= e($ed['titulo'] ?: 'Toque para ler a edição completa no acervo digital.') ?>">
-<?php if ($ed['capa']): ?><meta property="og:image" content="<?= e(url_completa('capa/' . $ed['slug'] . '.jpg')) ?>"><?php endif; ?>
+<?php $og = previa_da_edicao($ed); require __DIR__ . '/_og.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('css/acervo.css')) ?>">
 </head>
 <body class="leitor">

@@ -1,8 +1,6 @@
 <?php
 if ($ed) {
-    $ogImagem = $ed['capa'] ? url_completa('capa/' . $ed['slug'] . '.jpg') : null;
-    $ogTitulo = config('nome_site') . ': edição de ' . data_extenso($ed['data_publicacao'], false);
-    $descricao = $ed['titulo'] ?: 'Toque para ler a edição completa no acervo digital.';
+    $og = previa_da_edicao($ed);
 }
 $campoErro = fn(string $c) => isset($erros[$c]) ? '<span class="campo__erro" id="erro-' . $c . '">' . e($erros[$c]) . '</span>' : '';
 ?>

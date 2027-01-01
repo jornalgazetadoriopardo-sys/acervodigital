@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS edicoes (
   data_publicacao DATE NOT NULL,
   numero INT UNSIGNED NULL,
   titulo VARCHAR(200) NULL,
+  descricao VARCHAR(300) NULL,
   arquivo VARCHAR(120) NOT NULL,
   capa VARCHAR(120) NULL,
   paginas SMALLINT UNSIGNED NOT NULL DEFAULT 0,

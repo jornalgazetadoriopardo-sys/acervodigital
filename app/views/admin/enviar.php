@@ -23,7 +23,7 @@
   </div>
   <p class="apoio" id="fila-resumo" role="status"></p>
   <div class="tabela-rolagem"><table class="tabela fila">
-    <thead><tr><th>Arquivo</th><th>Data da edição</th><th>Nº</th><th>Chamada de capa <small>opcional</small></th><th>Situação</th><th></th></tr></thead>
+    <thead><tr><th>Arquivo</th><th>Data da edição</th><th>Nº</th><th>Título de destaque <small>opcional</small></th><th>Descrição breve <small>opcional</small></th><th>Situação</th><th></th></tr></thead>
     <tbody id="fila"></tbody>
   </table></div>
   <p class="apoio">Mantenha esta aba aberta até terminar. O texto de cada página é lido aqui no navegador para alimentar a busca; PDFs feitos de imagens digitalizadas entram no acervo, mas não aparecem na busca.</p>

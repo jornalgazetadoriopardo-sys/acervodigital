@@ -163,6 +163,45 @@ function pub_capa(string $slug): void
     enviar_arquivo(ARMAZENAMENTO . '/capas/' . $ed['capa'], 'image/jpeg', 'public, max-age=2592000');
 }
 
+/** Nome do arquivo da imagem de prévia (recorte do alto da capa, feito no envio). */
+function arquivo_previa(array $ed): ?string
+{
+    if (!$ed['capa']) {
+        return null;
+    }
+    $nome = preg_replace('/\.jpg$/', '-previa.jpg', $ed['capa']);
+    return is_file(ARMAZENAMENTO . '/capas/' . $nome) ? $nome : null;
+}
+
+/** Imagem que aparece na prévia do link (WhatsApp e redes). Aberta a todos, como a capa. */
+function pub_previa(string $slug): void
+{
+    $ed = edicao_por_slug($slug) ?? nao_encontrado();
+    $arquivo = arquivo_previa($ed) ?? $ed['capa'] ?? nao_encontrado();
+    enviar_arquivo(ARMAZENAMENTO . '/capas/' . $arquivo, 'image/jpeg', 'public, max-age=2592000');
+}
+
+/** Título, descrição e imagem da prévia do link de uma edição. */
+function previa_da_edicao(array $ed): array
+{
+    $data = data_extenso($ed['data_publicacao']);
+    $previa = arquivo_previa($ed);
+    $dim = [null, null];
+    if ($previa) {
+        $dim = [1200, 630];
+    } elseif ($ed['capa'] && ($info = @getimagesize(ARMAZENAMENTO . '/capas/' . $ed['capa']))) {
+        $dim = [$info[0], $info[1]];
+    }
+    return [
+        'titulo' => $ed['titulo'] ?: config('nome_site') . ': edição de ' . data_extenso($ed['data_publicacao'], false),
+        'descricao' => $ed['descricao'] ?: ($ed['titulo'] ? config('nome_site') . ', edição de ' . $data . '. Toque para ler.' : 'Edição de ' . $data . '. Toque para ler o jornal completo.'),
+        'imagem' => $ed['capa'] ? url_completa('previa/' . $ed['slug'] . '.jpg') . '?v=' . substr(md5($ed['capa'] . ($previa ?? '')), 0, 6) : null,
+        'largura' => $dim[0],
+        'altura' => $dim[1],
+        'url' => url_completa('edicao/' . $ed['slug']),
+    ];
+}
+
 function pub_cadastro(): void
 {
     $slug = (string) ($_POST['edicao'] ?? '');
