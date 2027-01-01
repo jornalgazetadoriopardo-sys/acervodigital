@@ -1,4 +1,4 @@
-<?php sessao_admin(); $logado = !empty($_SESSION['admin']); $nomeSite = config() ? config('nome_site') : 'Acervo digital'; ?>
+<?php $eu = config() ? usuario_painel() : null; $logado = $eu !== null; $nomeSite = config() ? config('nome_site') : 'Acervo digital'; ?>
 <!doctype html>
 <html lang="pt-BR">
 <head>
@@ -25,7 +25,9 @@
       <a href="<?= e(url('admin')) ?>"<?= ($aba ?? '') === 'painel' ? ' aria-current="page"' : '' ?>>Resumo</a>
       <a href="<?= e(url('admin/edicoes')) ?>"<?= ($aba ?? '') === 'edicoes' ? ' aria-current="page"' : '' ?>>Edições</a>
       <a href="<?= e(url('admin/leitores')) ?>"<?= ($aba ?? '') === 'leitores' ? ' aria-current="page"' : '' ?>>Leitores</a>
+      <?php if (pode('usuarios')): ?><a href="<?= e(url('admin/usuarios')) ?>"<?= ($aba ?? '') === 'usuarios' ? ' aria-current="page"' : '' ?>>Usuários</a><?php endif; ?>
       <a href="<?= e(url('/')) ?>" target="_blank" rel="noopener">Ver o site</a>
+      <a class="painel__conta" href="<?= e(url('admin/conta')) ?>"<?= ($aba ?? '') === 'conta' ? ' aria-current="page"' : '' ?> title="Minha conta"><?= e($eu['nome'] ?: $eu['usuario']) ?> <small><?= e(PAPEIS[$eu['papel']]['nome']) ?></small></a>
       <form action="<?= e(url('admin/sair')) ?>" method="post"><input type="hidden" name="csrf" value="<?= e($csrf ?? csrf()) ?>"><button type="submit">Sair</button></form>
     </nav>
     <?php endif; ?>

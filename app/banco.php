@@ -27,7 +27,16 @@ function conectar(array $c): PDO
 function db(): PDO
 {
     static $pdo = null;
-    return $pdo ??= conectar(config('banco'));
+    if ($pdo === null) {
+        $pdo = conectar(config('banco'));
+        // Depois de uma atualização do sistema, acrescenta ao banco as colunas novas (uma vez só).
+        $marca = ARMAZENAMENTO . '/esquema.versao';
+        if ((int) @file_get_contents($marca) !== VERSAO_ESQUEMA) {
+            atualizar_esquema($pdo);
+            @file_put_contents($marca, (string) VERSAO_ESQUEMA, LOCK_EX);
+        }
+    }
+    return $pdo;
 }
 
 function q(string $sql, array $params = []): PDOStatement
@@ -58,10 +67,20 @@ function instalar_esquema(PDO $pdo): void
     }
 }
 
+/** Aumente este número sempre que atualizar_esquema() ganhar colunas novas. */
+const VERSAO_ESQUEMA = 3;
+
 /** Acrescenta colunas criadas em versões mais novas a um banco já instalado. */
 function atualizar_esquema(PDO $pdo): void
 {
     $novas = [
+        'admins' => [
+            'nome' => 'VARCHAR(120) NULL AFTER usuario',
+            'papel' => "VARCHAR(20) NOT NULL DEFAULT 'administrador' AFTER nome",
+            'ativo' => 'TINYINT(1) NOT NULL DEFAULT 1 AFTER papel',
+            'ultimo_acesso_em' => 'DATETIME NULL',
+        ],
+        'leitores' => ['bloqueado' => 'TINYINT(1) NOT NULL DEFAULT 0 AFTER origem'],
         'edicoes' => ['descricao' => 'VARCHAR(300) NULL AFTER titulo'],
         'sessoes_leitura' => [
             'dispositivo' => 'VARCHAR(20) NULL AFTER celular',

@@ -5,7 +5,7 @@
   <div class="caixa">
     <h2>Comece enviando as edições</h2>
     <p>O acervo ainda está vazio. Você pode enviar vários PDFs de uma vez, inclusive as edições antigas.</p>
-    <p><a class="botao" href="<?= e(url('admin/edicoes/enviar')) ?>">Enviar edições</a></p>
+    <?php if (pode('edicoes')): ?><p><a class="botao" href="<?= e(url('admin/edicoes/enviar')) ?>">Enviar edições</a></p><?php endif; ?>
   </div>
 <?php endif; ?>
 

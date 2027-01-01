@@ -253,6 +253,95 @@ const passo = (texto) => console.log('ok  ' + texto);
   await foto(p, '12-painel-leitor', { fullPage: true });
   passo('página do leitor mostra horários, aparelho, origem, tempo por página e buscas');
 
+  // --- Usuários do painel e níveis de acesso ---
+  await p.getByRole('link', { name: 'Usuários' }).click();
+  const criar = async (nome, usuario, nivel) => {
+    await p.getByLabel('Nome da pessoa').fill(nome);
+    await p.getByLabel(/^Usuário/).fill(usuario);
+    await p.getByRole('radio', { name: new RegExp('^' + nivel) }).check();
+    await p.getByLabel(/^Senha/).fill('senha-de-' + usuario);
+    await p.getByRole('button', { name: 'Criar usuário' }).click();
+    await p.getByText(`Usuário ${usuario} criado como ${nivel}.`).waitFor();
+  };
+  await criar('Ana Comercial', 'ana', 'Acompanhamento');
+  await criar('Beto Diagramação', 'beto', 'Editor');
+  await foto(p, '15-painel-usuarios', { fullPage: true });
+
+  // O único administrador geral não pode ser rebaixado.
+  await p.getByRole('link', { name: 'redacao', exact: true }).click();
+  await p.getByRole('radio', { name: /^Editor/ }).check();
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  await p.getByText('Este é o único administrador geral ativo.').waitFor();
+
+  const entrar = async (usuario) => {
+    const ctx = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+    const pg = await ctx.newPage();
+    await pg.goto(base + '/admin/entrar');
+    await pg.getByLabel('Usuário').fill(usuario);
+    await pg.getByLabel('Senha').fill('senha-de-' + usuario);
+    await pg.getByRole('button', { name: 'Entrar' }).click();
+    await pg.getByRole('heading', { name: 'Resumo' }).waitFor();
+    return pg;
+  };
+  const status = async (pg, caminho) => (await pg.request.get(base + caminho, { maxRedirects: 0 })).status();
+  const idEdicao = (await p.request.get(base + '/admin/edicoes').then((r) => r.text())).match(/admin\/edicoes\/(\d+)"/)[1];
+
+  // Acompanhamento: consulta tudo, não altera nem baixa nada.
+  const ana = await entrar('ana');
+  for (const caminho of ['/admin/edicoes', '/admin/leitores', '/admin/edicoes/' + idEdicao, '/admin/conta']) assert.equal(await status(ana, caminho), 200, caminho);
+  for (const caminho of ['/admin/edicoes/enviar', '/admin/leitores.csv', '/admin/usuarios']) assert.equal(await status(ana, caminho), 403, caminho);
+  assert.equal((await ana.request.post(base + `/admin/edicoes/${idEdicao}/excluir`)).status(), 403);
+  assert.equal((await ana.request.post(base + '/admin/usuarios', { form: { usuario: 'intruso', papel: 'administrador', senha: 'uma-senha-qualquer' } })).status(), 403);
+  await ana.goto(base + '/admin/edicoes');
+  assert.equal(await ana.getByRole('link', { name: 'Enviar edições' }).count(), 0);
+  assert.equal(await ana.getByRole('link', { name: 'Usuários' }).count(), 0);
+  await ana.goto(base + '/admin/edicoes/' + idEdicao);
+  assert.equal(await ana.getByRole('button', { name: 'Excluir edição' }).count(), 0);
+  await ana.goto(base + '/admin/leitores');
+  assert.equal(await ana.getByRole('button', { name: 'Excluir' }).count(), 0);
+  await ana.goto(base + '/admin/usuarios');
+  await ana.getByRole('heading', { name: 'Seu nível de acesso não permite isto' }).waitFor();
+
+  // Editor: cuida das edições, mas não de leitores nem de usuários.
+  const beto = await entrar('beto');
+  assert.equal(await status(beto, '/admin/edicoes/enviar'), 200);
+  for (const caminho of ['/admin/leitores.csv', '/admin/usuarios']) assert.equal(await status(beto, caminho), 403, caminho);
+  await beto.goto(base + '/admin/edicoes/' + idEdicao);
+  await beto.getByRole('button', { name: 'Excluir edição' }).waitFor();
+
+  // Troca da própria senha.
+  await ana.goto(base + '/admin/conta');
+  await ana.getByLabel('Senha atual').fill('errada');
+  await ana.getByLabel(/^Senha nova/).fill('outra-senha-longa');
+  await ana.getByRole('button', { name: 'Trocar a senha' }).click();
+  await ana.getByText('A senha atual não confere.').waitFor();
+  await ana.getByLabel('Senha atual').fill('senha-de-ana');
+  await ana.getByLabel(/^Senha nova/).fill('outra-senha-longa');
+  await ana.getByRole('button', { name: 'Trocar a senha' }).click();
+  await ana.getByText('Senha trocada.').waitFor();
+
+  // Desativar um usuário derruba o acesso na hora.
+  await p.goto(base + '/admin/usuarios');
+  await p.getByRole('link', { name: 'Ana Comercial' }).click();
+  await p.getByRole('checkbox').uncheck();
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  await p.getByText('Desativado').waitFor();
+  assert.equal(await status(ana, '/admin/edicoes'), 302);
+  passo('níveis de acesso: administrador, editor e acompanhamento fazem só o que podem');
+
+  // Suspender um leitor.
+  await p.goto(base + '/admin/leitores');
+  await p.getByRole('link', { name: 'Maria Aparecida' }).click();
+  await p.getByRole('button', { name: 'Suspender o acesso' }).click();
+  await p.getByText('Acesso de Maria Aparecida suspenso.').waitFor();
+  await c.goto(base + '/edicao/2026-12-31');
+  await c.getByRole('heading', { name: 'Seu acesso está suspenso' }).waitFor();
+  assert.equal((await c.request.get(base + '/edicao/2026-12-31/pdf')).status(), 403);
+  await p.getByRole('button', { name: 'Liberar o acesso' }).click();
+  await c.goto(base + '/edicao/2026-12-31');
+  await c.locator('.folha--pronta').first().waitFor({ timeout: 30000 });
+  passo('leitor suspenso não abre a edição; liberado, volta a ler');
+
   // Páginas do painel exigem login.
   const anonimo = await d.request.get(base + '/admin/leitores.csv', { maxRedirects: 0 });
   assert.equal(anonimo.status(), 302);

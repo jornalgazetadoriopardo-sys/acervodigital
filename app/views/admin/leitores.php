@@ -1,6 +1,6 @@
 <div class="cabeca">
   <h1>Leitores</h1>
-  <a class="botao botao--contorno" href="<?= e(url('admin/leitores.csv')) ?>">Baixar planilha (CSV)</a>
+  <?php if (pode('leitores')): ?><a class="botao botao--contorno" href="<?= e(url('admin/leitores.csv')) ?>">Baixar planilha (CSV)</a><?php endif; ?>
 </div>
 <?php if ($mensagem): ?><p class="aviso" role="status"><?= e($mensagem) ?></p><?php endif; ?>
 
@@ -21,19 +21,19 @@
   <tbody>
   <?php foreach ($leitores as $l): ?>
     <tr>
-      <td><a href="<?= e(url('admin/leitores/' . $l['id'])) ?>"><?= e($l['nome']) ?></a></td>
+      <td><a href="<?= e(url('admin/leitores/' . $l['id'])) ?>"><?= e($l['nome']) ?></a><?= !empty($l['bloqueado']) ? ' <span class="etiqueta etiqueta--alerta">Suspenso</span>' : '' ?></td>
       <td><a href="https://wa.me/<?= e($l['whatsapp']) ?>" target="_blank" rel="noopener"><?= e(whatsapp_legivel($l['whatsapp'])) ?></a></td>
       <td><?= e($l['email'] ?? '') ?></td>
       <td><?= e($l['origem'] ?? '') ?></td>
       <td><?= e(date('d/m/Y', strtotime($l['criado_em']))) ?></td>
       <td class="num"><?= numero($l['edicoes_lidas']) ?></td>
       <td class="num"><?= e(duracao((int) $l['segundos'])) ?></td>
-      <td>
+      <td><?php if (pode('leitores')): ?>
         <form method="post" action="<?= e(url('admin/leitores/' . $l['id'] . '/excluir')) ?>" data-confirmar="Excluir os dados e o histórico de leitura de <?= e($l['nome']) ?>?">
           <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
           <button type="submit" class="link-perigo">Excluir</button>
         </form>
-      </td>
+      <?php endif; ?></td>
     </tr>
   <?php endforeach; ?>
   </tbody>

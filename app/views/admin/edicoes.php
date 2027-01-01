@@ -1,6 +1,6 @@
 <div class="cabeca">
   <h1>Edições</h1>
-  <a class="botao" href="<?= e(url('admin/edicoes/enviar')) ?>">Enviar edições</a>
+  <?php if (pode('edicoes')): ?><a class="botao" href="<?= e(url('admin/edicoes/enviar')) ?>">Enviar edições</a><?php endif; ?>
 </div>
 <?php if ($mensagem): ?><p class="aviso" role="status"><?= e($mensagem) ?></p><?php endif; ?>
 

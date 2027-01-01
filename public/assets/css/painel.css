@@ -128,3 +128,13 @@ code { background: var(--papel); padding: 0.1em 0.35em; border-radius: 3px; font
 .tabela thead th.ordenavel[aria-sort] a { color: var(--tinta); font-weight: 800; }
 .tabela thead th.ordenavel span { font-size: 0.65rem; color: var(--marca); }
 .celula-titulo { max-width: 22rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Usuários e níveis de acesso */
+.painel__conta small { display: block; font-weight: 500; font-size: 0.78rem; color: var(--apoio); line-height: 1.1; }
+.painel__nav .painel__conta { line-height: 1.15; }
+.caixa--formulario form { max-width: 34rem; }
+.niveis { border: 0; padding: 0; margin: 0 0 1.1rem; }
+.nivel { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.7rem 0.8rem; border: 1px solid var(--linha); border-radius: var(--raio); margin-top: 0.4rem; cursor: pointer; font-size: 0.95rem; line-height: 1.4; }
+.nivel:has(input:checked) { border-color: var(--marca); background: #eef0f9; }
+.nivel input { margin-top: 0.25rem; accent-color: var(--marca); }
+.acao-leitor { margin-bottom: 1.2rem; }

@@ -4,7 +4,11 @@
 CREATE TABLE IF NOT EXISTS admins (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   usuario VARCHAR(60) NOT NULL UNIQUE,
+  nome VARCHAR(120) NULL,
+  papel VARCHAR(20) NOT NULL DEFAULT 'administrador',
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
   senha_hash VARCHAR(255) NOT NULL,
+  ultimo_acesso_em DATETIME NULL,
   criado_em DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -48,6 +52,7 @@ CREATE TABLE IF NOT EXISTS leitores (
   whatsapp VARCHAR(20) NOT NULL UNIQUE,
   email VARCHAR(160) NULL,
   origem VARCHAR(40) NULL,
+  bloqueado TINYINT(1) NOT NULL DEFAULT 0,
   consentiu_em DATETIME NOT NULL,
   criado_em DATETIME NOT NULL,
   ultimo_acesso_em DATETIME NULL,

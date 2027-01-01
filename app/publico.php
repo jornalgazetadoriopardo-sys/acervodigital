@@ -105,6 +105,11 @@ function pub_edicao(string $slug): void
     $leitor = leitor_atual();
     $origem = origem_limpa($_GET['o'] ?? null);
 
+    if ($leitor && !empty($leitor['bloqueado'])) {
+        http_response_code(403);
+        view('erro', ['titulo' => 'Seu acesso está suspenso', 'mensagem' => 'Fale com a redação para voltar a ler as edições.']);
+        return;
+    }
     if (config('exigir_cadastro', true) && !$leitor) {
         view('cadastro', [
             'tituloPagina' => 'Edição de ' . data_extenso($ed['data_publicacao'], false),
@@ -147,7 +152,7 @@ function pub_edicao(string $slug): void
 function pub_pdf(string $slug): void
 {
     $ed = edicao_por_slug($slug) ?? nao_encontrado();
-    if (config('exigir_cadastro', true) && !leitor_atual()) {
+    if ((config('exigir_cadastro', true) && !leitor_atual()) || !empty(leitor_atual()['bloqueado'])) {
         http_response_code(403);
         exit('Cadastre-se para ler esta edição.');
     }

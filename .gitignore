@@ -3,3 +3,4 @@
 /storage/capas/*
 /storage/tmp/*
 !/storage/*/.gitkeep
+/storage/esquema.versao

@@ -34,16 +34,63 @@ function conferir_csrf(): void
     }
 }
 
-function exigir_admin(bool $json = false): array
+/** Níveis de acesso ao painel e o que cada um pode fazer. */
+const PAPEIS = [
+    'administrador' => ['nome' => 'Administrador geral', 'descricao' => 'Faz tudo: edições, leitores, usuários do painel e exclusões.', 'pode' => ['ver', 'edicoes', 'leitores', 'usuarios']],
+    'editor' => ['nome' => 'Editor', 'descricao' => 'Envia, edita e exclui edições e vê todos os números. Não mexe em leitores nem em usuários.', 'pode' => ['ver', 'edicoes']],
+    'acompanhamento' => ['nome' => 'Acompanhamento', 'descricao' => 'Só consulta: vê o resumo, as edições e os leitores, sem alterar nem baixar nada.', 'pode' => ['ver']],
+];
+
+/** Usuário do painel que está logado (lido do banco a cada página, para valer na hora uma troca de nível). */
+function usuario_painel(): ?array
 {
+    static $usuario = false;
+    if ($usuario !== false) {
+        return $usuario;
+    }
     sessao_admin();
-    if (empty($_SESSION['admin'])) {
+    $id = (int) ($_SESSION['admin']['id'] ?? 0);
+    if (!$id) {
+        return $usuario = null;
+    }
+    // Banco instalado numa versão anterior: acrescenta as colunas novas antes de ler.
+    if (($_SESSION['esquema'] ?? 0) !== VERSAO_ESQUEMA) {
+        atualizar_esquema(db());
+        $_SESSION['esquema'] = VERSAO_ESQUEMA;
+    }
+    $u = linha('SELECT id, usuario, nome, papel, ativo FROM admins WHERE id = ?', [$id]);
+    if (!$u || !$u['ativo'] || !isset(PAPEIS[$u['papel']])) {
+        $_SESSION = [];
+        return $usuario = null;
+    }
+    return $usuario = $u;
+}
+
+function pode(string $acao): bool
+{
+    $u = usuario_painel();
+    return $u !== null && in_array($acao, PAPEIS[$u['papel']]['pode'], true);
+}
+
+/** Exige login no painel e, se informada, a permissão para a ação. */
+function exigir_admin(bool $json = false, string $permissao = 'ver'): array
+{
+    $u = usuario_painel();
+    if (!$u) {
         if ($json) {
             json_resposta(['erro' => 'Sua sessão terminou. Entre de novo.'], 401);
         }
         redirecionar(url('admin/entrar'));
     }
-    return $_SESSION['admin'];
+    if (!pode($permissao)) {
+        if ($json) {
+            json_resposta(['erro' => 'Seu nível de acesso não permite esta ação.'], 403);
+        }
+        http_response_code(403);
+        adm_view('negado', ['tituloPagina' => 'Sem permissão']);
+        exit;
+    }
+    return $u;
 }
 
 function adm_view(string $nome, array $dados = []): void
@@ -67,8 +114,7 @@ function mensagem(?string $texto = null): ?string
 
 function adm_entrar(array $erro = []): void
 {
-    sessao_admin();
-    if (!empty($_SESSION['admin'])) {
+    if (usuario_painel()) {
         redirecionar(url('admin'));
     }
     view('admin/entrar', ['erro' => $erro['erro'] ?? null, 'csrf' => csrf(), 'tituloPagina' => 'Entrar'], 'admin/layout');
@@ -93,7 +139,15 @@ function adm_entrar_post(): void
         return;
     }
     atualizar_esquema(db());
+    $admin = linha('SELECT * FROM admins WHERE id = ?', [$admin['id']]);
+    if (!$admin['ativo']) {
+        http_response_code(403);
+        adm_entrar(['erro' => 'Este usuário está desativado. Fale com o administrador.']);
+        return;
+    }
+    q('UPDATE admins SET ultimo_acesso_em = ? WHERE id = ?', [agora(), $admin['id']]);
     session_regenerate_id(true);
+    $_SESSION['esquema'] = VERSAO_ESQUEMA;
     $_SESSION['admin'] = ['id' => (int) $admin['id'], 'usuario' => $admin['usuario']];
     redirecionar(url('admin'));
 }
@@ -226,7 +280,7 @@ function adm_edicoes(): void
 
 function adm_enviar(): void
 {
-    exigir_admin();
+    exigir_admin(false, 'edicoes');
     adm_view('enviar', ['tituloPagina' => 'Enviar edições', 'aba' => 'edicoes']);
 }
 
@@ -238,7 +292,7 @@ function caminho_parte(string $id): string
 /** Recebe um pedaço do PDF. O arquivo vai em pedaços para não esbarrar no limite de upload da hospedagem. */
 function adm_envio_parte(): void
 {
-    exigir_admin(true);
+    exigir_admin(true, 'edicoes');
     conferir_csrf();
     $id = (string) ($_GET['id'] ?? '');
     $i = (int) ($_GET['i'] ?? -1);
@@ -282,7 +336,7 @@ function slug_livre(string $data, ?int $ignorarId = null): string
 /** Junta os pedaços, confere o PDF e cadastra a edição com o texto de cada página. */
 function adm_envio_concluir(): void
 {
-    exigir_admin(true);
+    exigir_admin(true, 'edicoes');
     conferir_csrf();
     $id = (string) ($_POST['id'] ?? '');
     $data = (string) ($_POST['data'] ?? '');
@@ -432,7 +486,7 @@ function adm_edicao(string $id): void
 
 function adm_edicao_salvar(string $id): void
 {
-    exigir_admin();
+    exigir_admin(false, 'edicoes');
     conferir_csrf();
     $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? nao_encontrado();
     $data = (string) ($_POST['data'] ?? '');
@@ -452,7 +506,7 @@ function adm_edicao_salvar(string $id): void
 
 function adm_edicao_excluir(string $id): void
 {
-    exigir_admin();
+    exigir_admin(false, 'edicoes');
     conferir_csrf();
     $ed = linha('SELECT * FROM edicoes WHERE id = ?', [(int) $id]) ?? nao_encontrado();
     q('DELETE FROM edicoes WHERE id = ?', [$ed['id']]);
@@ -504,7 +558,7 @@ function adm_leitores(): void
 
 function adm_leitores_csv(): void
 {
-    exigir_admin();
+    exigir_admin(false, 'leitores');
     [$sql, $params] = consulta_leitores('');
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="leitores-' . date('Y-m-d') . '.csv"');
@@ -572,17 +626,28 @@ function adm_leitor(string $id): void
     $buscas = q('SELECT termo, resultados, criado_em FROM buscas WHERE leitor_id = ? ORDER BY criado_em DESC LIMIT 30', [$leitor['id']])->fetchAll();
     $horas = horas_de_abertura('s.leitor_id = ?', [$leitor['id']]);
 
-    adm_view('leitor', compact('leitor', 'resumo', 'sessoes', 'aparelhos', 'buscas', 'horas') + ['tituloPagina' => $leitor['nome'], 'aba' => 'leitores']);
+    adm_view('leitor', compact('leitor', 'resumo', 'sessoes', 'aparelhos', 'buscas', 'horas') + ['tituloPagina' => $leitor['nome'], 'aba' => 'leitores', 'mensagem' => mensagem()]);
 }
 
 /** Exclusão a pedido do leitor (direito previsto na LGPD). Apaga também o histórico de leitura. */
 function adm_leitor_excluir(string $id): void
 {
-    exigir_admin();
+    exigir_admin(false, 'leitores');
     conferir_csrf();
     $l = linha('SELECT nome FROM leitores WHERE id = ?', [(int) $id]) ?? nao_encontrado();
     q('UPDATE buscas SET leitor_id = NULL WHERE leitor_id = ?', [(int) $id]);
     q('DELETE FROM leitores WHERE id = ?', [(int) $id]);
     mensagem('Os dados de ' . $l['nome'] . ' foram excluídos.');
     redirecionar(url('admin/leitores'));
+}
+
+/** Suspende ou libera o acesso de um leitor às edições, sem apagar o cadastro. */
+function adm_leitor_bloquear(string $id): void
+{
+    exigir_admin(false, 'leitores');
+    conferir_csrf();
+    $l = linha('SELECT id, nome, bloqueado FROM leitores WHERE id = ?', [(int) $id]) ?? nao_encontrado();
+    q('UPDATE leitores SET bloqueado = ? WHERE id = ?', [$l['bloqueado'] ? 0 : 1, $l['id']]);
+    mensagem($l['bloqueado'] ? 'Acesso de ' . $l['nome'] . ' liberado.' : 'Acesso de ' . $l['nome'] . ' suspenso.');
+    redirecionar(url('admin/leitores/' . $l['id']));
 }

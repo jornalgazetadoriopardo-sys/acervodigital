@@ -11,6 +11,7 @@ require __DIR__ . '/funcoes.php';
 require __DIR__ . '/banco.php';
 require __DIR__ . '/publico.php';
 require __DIR__ . '/admin.php';
+require __DIR__ . '/usuarios.php';
 require __DIR__ . '/instalador.php';
 
 function despachar(): void
@@ -55,6 +56,14 @@ function despachar(): void
         ['GET',  '#^/admin/leitores\.csv$#', 'adm_leitores_csv'],
         ['GET',  '#^/admin/leitores/(\d+)$#', 'adm_leitor'],
         ['POST', '#^/admin/leitores/(\d+)/excluir$#', 'adm_leitor_excluir'],
+        ['POST', '#^/admin/leitores/(\d+)/bloquear$#', 'adm_leitor_bloquear'],
+        ['GET',  '#^/admin/usuarios$#', 'adm_usuarios'],
+        ['POST', '#^/admin/usuarios$#', 'adm_usuario_criar'],
+        ['GET',  '#^/admin/usuarios/(\d+)$#', 'adm_usuario'],
+        ['POST', '#^/admin/usuarios/(\d+)$#', 'adm_usuario_salvar'],
+        ['POST', '#^/admin/usuarios/(\d+)/excluir$#', 'adm_usuario_excluir'],
+        ['GET',  '#^/admin/conta$#', 'adm_conta'],
+        ['POST', '#^/admin/conta$#', 'adm_conta_salvar'],
     ];
 
     foreach ($rotas as [$m, $padrao, $funcao]) {

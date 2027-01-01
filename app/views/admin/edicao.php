@@ -86,6 +86,7 @@
 </section>
 <?php endif; ?>
 
+<?php if (pode('edicoes')): ?>
 <section class="caixa">
   <h2>Dados da edição</h2>
   <form method="post" action="<?= e(url('admin/edicoes/' . $ed['id'])) ?>" class="form-linha">
@@ -108,6 +109,7 @@
     <button type="submit" class="botao botao--perigo">Excluir edição</button>
   </form>
 </section>
+<?php endif; ?>
 <script>
 document.getElementById('copiar-link').addEventListener('click', async (ev) => {
   const campo = document.getElementById('link-whats');

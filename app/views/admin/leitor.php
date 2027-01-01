@@ -8,6 +8,15 @@
   <span>Cadastro em <?= e(momento($leitor['criado_em'])) ?>, vindo de “<?= e($leitor['origem'] ?? 'direto') ?>”</span>
 </p>
 
+<?php if (!empty($mensagem)): ?><p class="aviso" role="status"><?= e($mensagem) ?></p><?php endif; ?>
+<?php if ($leitor['bloqueado']): ?><p class="aviso aviso--erro">O acesso deste leitor está suspenso: ele não consegue abrir as edições.</p><?php endif; ?>
+<?php if (pode('leitores')): ?>
+<form class="acao-leitor" method="post" action="<?= e(url('admin/leitores/' . $leitor['id'] . '/bloquear')) ?>">
+  <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+  <button type="submit" class="botao botao--contorno"><?= $leitor['bloqueado'] ? 'Liberar o acesso' : 'Suspender o acesso' ?></button>
+</form>
+<?php endif; ?>
+
 <dl class="numeros">
   <div><dt>Aberturas de edição</dt><dd><?= numero($resumo['aberturas']) ?></dd><dd class="numeros__nota"><?= numero($resumo['edicoes']) ?> <?= (int) $resumo['edicoes'] === 1 ? 'edição diferente' : 'edições diferentes' ?></dd></div>
   <div><dt>Dias em que voltou</dt><dd><?= numero(max(0, (int) $resumo['dias'] - 1)) ?></dd><dd class="numeros__nota">leu em <?= numero($resumo['dias']) ?> <?= (int) $resumo['dias'] === 1 ? 'dia' : 'dias' ?> no total</dd></div>
