@@ -45,7 +45,7 @@ jobs:
           fi
           case "$LIMPO" in
             *.*) ;;
-            *) echo "::error::O FTP_SERVER não parece um endereço de servidor (falta o ponto, como em ftp.exemplo.com). Use o 'FTP Hostname' do painel da hospedagem."; exit 1 ;;
+            *) echo "::error::O FTP_SERVER não parece um endereço de servidor (falta o ponto, como em ftp.exemplo.com). Use o 'FTP Hostname' do painel da hospedagem. Formato do que está cadastrado (a = letra, 9 = número, _ = espaço): $FORMATO"; exit 1 ;;
           esac
           if ! getent hosts "$LIMPO" > /dev/null; then
             echo "::error::O endereço em FTP_SERVER não existe na internet. Confira letra por letra o 'FTP Hostname' do painel da hospedagem (não é o usuário nem o endereço do painel). Formato do que está cadastrado (a = letra, 9 = número, _ = espaço): $FORMATO"
