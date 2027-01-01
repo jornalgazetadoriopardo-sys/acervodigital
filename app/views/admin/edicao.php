@@ -128,16 +128,18 @@
   <p>A imagem larga é a que aparece quando o link é enviado no WhatsApp. Você pode escolher qual trecho da capa entra nela ou deixar o sistema pegar o alto da página.<?= arquivo_previa($ed) ? '' : ' <strong>Esta edição ainda não tem a imagem larga.</strong>' ?> Se o título, a descrição ou o número estiverem em branco, são preenchidos com a leitura da capa.</p>
   <p class="botoes-linha">
     <button type="button" class="botao botao--contorno" id="abrir-enquadre">Escolher o enquadramento</button>
-    <button type="button" class="botao botao--contorno" id="refazer-imagens">Gerar automaticamente (alto da capa)</button>
+    <button type="button" class="botao botao--contorno" id="refazer-imagens">Gerar automaticamente</button>
     <span class="apoio" id="estado-imagens" role="status"></span>
   </p>
   <div class="enquadre" id="enquadre" hidden>
-    <p>Arraste o quadro amarelo para o trecho da capa que deve aparecer no link. Use o controle de tamanho para pegar mais ou menos da página.</p>
+    <p>Arraste o quadro amarelo para o trecho da capa que deve aparecer no link. Use os controles de largura e altura para pegar mais ou menos da página: o trecho escolhido aparece sempre inteiro.</p>
     <div class="enquadre__palco" id="enquadre-palco">
       <canvas id="enquadre-capa"></canvas>
       <div class="enquadre__quadro" id="enquadre-quadro" tabindex="0" role="group" aria-label="Quadro da imagem do link. Use as setas do teclado para mover."></div>
     </div>
-    <label class="campo enquadre__tamanho"><span class="campo__nome">Tamanho do quadro</span><input type="range" id="enquadre-tamanho" min="25" max="100" value="100"></label>
+    <label class="campo enquadre__tamanho"><span class="campo__nome">Largura do quadro</span><input type="range" id="enquadre-tamanho" min="20" max="100" value="100"></label>
+    <label class="campo enquadre__tamanho"><span class="campo__nome">Altura do quadro <small>se o trecho ficar mais alto que a imagem do link, ele aparece inteiro, com faixas brancas nas laterais</small></span><input type="range" id="enquadre-altura" min="8" max="100" value="30"></label>
+    <label class="opcao enquadre__padrao"><input type="checkbox" id="enquadre-padrao"> Usar este enquadramento como padrão no corte automático das próximas edições</label>
     <p class="botoes-linha">
       <button type="button" class="botao" id="enquadre-salvar">Salvar este enquadramento</button>
       <button type="button" class="botao botao--contorno" id="enquadre-cancelar">Cancelar</button>
@@ -167,6 +169,7 @@
     'csrf' => $csrf,
     'fontes' => asset('vendor/pdfjs/standard_fonts/'),
     'jornal' => config('nome_site'),
+    'quadro' => quadro_padrao(),
     'id' => (int) $ed['id'],
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script type="module" src="<?= e(asset('js/edicao.js')) ?>"></script>

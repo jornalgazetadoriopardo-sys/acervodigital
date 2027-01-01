@@ -1,7 +1,7 @@
 // Painel, página de uma edição e lista de edições:
 // refaz a capa e a imagem do link (WhatsApp) e troca o PDF de uma edição.
 import * as pdfjs from '../vendor/pdfjs/pdf.min.js';
-import { lerPdf, pedir, enviarEmPedacos } from './pdf-envio.js';
+import { lerPdf, pedir, enviarEmPedacos, imagemDoLink, quadroAutomatico } from './pdf-envio.js';
 
 const cfg = JSON.parse(document.getElementById('dados-edicao').textContent);
 
@@ -55,7 +55,6 @@ if (botaoImagens) {
 
 // ---------- Enquadramento manual da imagem do link ----------
 
-const PROPORCAO = 630 / 1200; // altura / largura da imagem do link
 const painelEnquadre = document.getElementById('enquadre');
 if (painelEnquadre) {
   const estado = document.getElementById('estado-imagens');
@@ -68,19 +67,21 @@ if (painelEnquadre) {
   let pdf = null;
   let pagina = null;
   let base = null;
-  const quadro = { x: 0, y: 0, l: 1 }; // frações da página: canto e largura
+  const altura = document.getElementById('enquadre-altura');
+  const padrao = document.getElementById('enquadre-padrao');
+  const quadro = { x: 0, y: 0, l: 1, a: 0.3 }; // frações da página: canto, largura e altura (proporção livre)
 
-  const alturaDoQuadro = () => (quadro.l * base.width * PROPORCAO) / base.height;
   function ajustar() {
-    // A página pode ser mais baixa que o quadro inteiro: a largura encolhe até caber.
-    const maxima = Math.min(1, base.height / (base.width * PROPORCAO));
-    quadro.l = Math.min(Math.max(quadro.l, 0.2), maxima);
+    quadro.l = Math.min(Math.max(quadro.l, 0.2), 1);
+    quadro.a = Math.min(Math.max(quadro.a, 0.08), 1);
     quadro.x = Math.min(Math.max(quadro.x, 0), 1 - quadro.l);
-    quadro.y = Math.min(Math.max(quadro.y, 0), 1 - alturaDoQuadro());
+    quadro.y = Math.min(Math.max(quadro.y, 0), 1 - quadro.a);
     quadroEl.style.left = `${quadro.x * 100}%`;
     quadroEl.style.top = `${quadro.y * 100}%`;
     quadroEl.style.width = `${quadro.l * 100}%`;
-    quadroEl.style.height = `${alturaDoQuadro() * 100}%`;
+    quadroEl.style.height = `${quadro.a * 100}%`;
+    tamanho.value = String(Math.round(quadro.l * 100));
+    altura.value = String(Math.round(quadro.a * 100));
   }
 
   abrir.addEventListener('click', async () => {
@@ -92,8 +93,7 @@ if (painelEnquadre) {
       pdf = await pdfjs.getDocument({ data: new Uint8Array(await resposta.arrayBuffer()), standardFontDataUrl: cfg.fontes }).promise;
       pagina = await pdf.getPage(1);
       base = pagina.getViewport({ scale: 1 });
-      quadro.x = 0; quadro.y = 0; quadro.l = 1;
-      tamanho.value = '100';
+      Object.assign(quadro, quadroAutomatico(pagina, cfg));
       ajustar();
       painelEnquadre.hidden = false;
       const vp = pagina.getViewport({ scale: (palco.clientWidth * Math.min(window.devicePixelRatio || 1, 2)) / base.width });
@@ -135,10 +135,13 @@ if (painelEnquadre) {
   });
   tamanho.addEventListener('input', () => {
     const meioX = quadro.x + quadro.l / 2;
-    const meioY = quadro.y + alturaDoQuadro() / 2;
     quadro.l = Number(tamanho.value) / 100;
     quadro.x = meioX - quadro.l / 2;
-    quadro.y = meioY - alturaDoQuadro() / 2;
+    ajustar();
+  });
+  // A altura cresce para baixo: o alto do quadro fica onde a redação o deixou.
+  altura.addEventListener('input', () => {
+    quadro.a = Number(altura.value) / 100;
     ajustar();
   });
 
@@ -165,18 +168,13 @@ if (painelEnquadre) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await pagina.render({ canvasContext: ctx, viewport: vpCapa }).promise;
       const capa = await paraJpeg(canvas, 0.82);
-      // Trecho escolhido, em 1200 x 630.
-      const vp = pagina.getViewport({ scale: 1200 / (quadro.l * base.width) });
-      canvas.width = 1200;
-      canvas.height = 630;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, 1200, 630);
-      await pagina.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -quadro.x * vp.width, -quadro.y * vp.height] }).promise;
-      const previa = await paraJpeg(canvas, 0.82);
       canvas.width = 0;
+      // Trecho escolhido, inteiro, em 1200 x 630.
+      const previa = await imagemDoLink(pagina, quadro);
       const form = new FormData();
       form.set('capa', capa, 'capa.jpg');
       form.set('previa', previa, 'previa.jpg');
+      if (padrao.checked) form.set('quadro_padrao', JSON.stringify(quadro));
       await pedir(`${cfg.base}/${cfg.id}/imagens`, { method: 'POST', body: form }, cfg);
       estado.textContent = 'Imagem salva. Atualizando a página…';
       location.reload();

@@ -36,5 +36,6 @@
     'podeAvisar' => pode('avisos'),
     'fontes' => url('assets/vendor/pdfjs/standard_fonts/'),
     'jornal' => config('nome_site'),
+    'quadro' => quadro_padrao(),
 ], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script type="module" src="<?= e(asset('js/envio.js')) ?>"></script>

@@ -598,6 +598,29 @@ function chamadas_da_edicao(array $ed): array
     return is_array($lista) ? $lista : [];
 }
 
+/** Confere um enquadramento (frações da página: x, y, largura l, altura a). Devolve o quadro limpo ou null. */
+function quadro_valido(mixed $q): ?array
+{
+    if (!is_array($q)) {
+        return null;
+    }
+    $n = [];
+    foreach (['x', 'y', 'l', 'a'] as $k) {
+        if (!isset($q[$k]) || !is_numeric($q[$k])) {
+            return null;
+        }
+        $n[$k] = round((float) $q[$k], 4);
+    }
+    $dentro = $n['x'] >= 0 && $n['y'] >= 0 && $n['l'] >= 0.05 && $n['a'] >= 0.05 && $n['x'] + $n['l'] <= 1.001 && $n['y'] + $n['a'] <= 1.001;
+    return $dentro ? $n : null;
+}
+
+/** Enquadramento padrão da imagem do link, gravado pela redação (ou null: o alto da página). */
+function quadro_padrao(): ?array
+{
+    return quadro_valido(json_decode((string) ajuste('previa_quadro'), true));
+}
+
 /** Página da manchete informada no formulário (ou null). */
 function pagina_manchete_do_pedido(int $paginas): ?int
 {
@@ -622,6 +645,9 @@ function adm_edicao_imagens(string $id): void
         $capa, $limpo('titulo', 200), $limpo('descricao', 300), $numero,
         pagina_manchete_do_pedido((int) $ed['paginas']), chamadas_para_guardar((string) ($_POST['chamadas'] ?? ''), (int) $ed['paginas']), $ed['id'],
     ]);
+    if (($quadro = quadro_valido(json_decode((string) ($_POST['quadro_padrao'] ?? ''), true))) !== null) {
+        ajuste_gravar('previa_quadro', json_encode($quadro));
+    }
     apagar_imagens($ed['capa']);
     json_resposta(['ok' => true]);
 }

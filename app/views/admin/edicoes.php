@@ -14,6 +14,7 @@
     'csrf' => $csrf,
     'fontes' => asset('vendor/pdfjs/standard_fonts/'),
     'jornal' => config('nome_site'),
+    'quadro' => quadro_padrao(),
     'semImagem' => $semImagem,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script type="module" src="<?= e(asset('js/edicao.js')) ?>"></script>

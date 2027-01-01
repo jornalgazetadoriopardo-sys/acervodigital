@@ -435,6 +435,8 @@ const passo = (texto) => console.log('ok  ' + texto);
     const quadro = p.locator('#enquadre-quadro');
     await quadro.waitFor();
     await p.locator('#enquadre-tamanho').fill('60');
+    await p.locator('#enquadre-altura').fill('45'); // proporção livre: mais alto que a imagem do link
+    await p.locator('#enquadre-padrao').check();
     await p.locator('#enquadre-palco').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const q = await quadro.boundingBox();
     await p.mouse.move(q.x + q.width / 2, q.y + q.height / 2);
@@ -453,6 +455,17 @@ const passo = (texto) => console.log('ok  ' + texto);
     assert.notEqual(await p.locator('.previa-zap img').getAttribute('src'), imagemAntes);
     const dim = await p.locator('.previa-zap img').evaluate((i) => i.decode().then(() => [i.naturalWidth, i.naturalHeight]));
     assert.deepEqual(dim, [1200, 630]);
+    // O trecho mais alto que a imagem aparece inteiro: sobram faixas brancas nas laterais.
+    const cantos = await p.locator('.previa-zap img').evaluate((i) => {
+      const t = document.createElement('canvas'); t.width = 1200; t.height = 630;
+      const x = t.getContext('2d'); x.drawImage(i, 0, 0);
+      return [[20, 315], [1180, 315]].map(([px, py]) => [...x.getImageData(px, py, 1, 1).data].slice(0, 3).every((v) => v > 245));
+    });
+    assert.deepEqual(cantos, [true, true]);
+    // O enquadramento foi gravado como padrão para o corte automático das próximas edições.
+    const padrao = JSON.parse(bd("SELECT valor FROM ajustes WHERE chave = 'previa_quadro'"));
+    assert.ok(Math.abs(padrao.l - 0.6) < 0.01 && Math.abs(padrao.a - 0.45) < 0.01 && padrao.y > 0.1, JSON.stringify(padrao));
+    assert.ok(Math.abs((await p.locator('#dados-edicao').evaluate((el) => JSON.parse(el.textContent).quadro)).y - padrao.y) < 0.001);
 
     // Trocar o PDF: mesmo link e histórico; páginas, busca e arquivo novos.
     await p.locator('#novo-pdf').setInputFiles(path.join(pastaPdfs, '2019-03-15.pdf'));

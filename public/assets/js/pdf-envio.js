@@ -22,6 +22,43 @@ async function sugestaoDaCapa(pagina, cfg) {
   return analisarCapa(itensDaPagina(conteudo, altura), altura, cfg.jornal);
 }
 
+/**
+ * Imagem do link (1200 x 630) com o trecho da capa dentro de `quadro` (frações da página: x, y, largura l, altura a).
+ * O trecho aparece inteiro: se a proporção dele for outra, sobram faixas brancas nas laterais (ou em cima e embaixo).
+ */
+export async function imagemDoLink(pagina, quadro, qualidade = 0.82) {
+  const base = pagina.getViewport({ scale: 1 });
+  const escala = Math.min(1200 / (quadro.l * base.width), 630 / (quadro.a * base.height));
+  const vp = pagina.getViewport({ scale: escala });
+  const largura = quadro.l * vp.width;
+  const altura = quadro.a * vp.height;
+  const dx = (1200 - largura) / 2;
+  const dy = (630 - altura) / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 630;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 1200, 630);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx, dy, largura, altura);
+  ctx.clip();
+  await pagina.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, dx - quadro.x * vp.width, dy - quadro.y * vp.height] }).promise;
+  ctx.restore();
+  const imagem = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', qualidade));
+  canvas.width = 0;
+  return imagem;
+}
+
+/** Quadro do corte automático: o padrão gravado pela redação ou, sem ele, o alto da página na proporção do link. */
+export function quadroAutomatico(pagina, cfg) {
+  const q = cfg.quadro;
+  if (q && q.l > 0 && q.a > 0 && q.x >= 0 && q.y >= 0 && q.x + q.l <= 1.001 && q.y + q.a <= 1.001) return q;
+  const base = pagina.getViewport({ scale: 1 });
+  return { x: 0, y: 0, l: 1, a: Math.min(1, (base.width * 630 / 1200) / base.height) };
+}
+
 /** Abre só a primeira página, para sugerir manchete, subtítulo, data e número. */
 export async function lerCapa(arquivo, cfg) {
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()), standardFontDataUrl: cfg.fontes }).promise;
@@ -69,15 +106,9 @@ export async function lerPdf(arquivo, aoAvancar, cfg) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await primeira.render({ canvasContext: ctx, viewport: vp }).promise;
     const capa = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82));
-    // Recorte do alto da capa (cabeçalho e manchete) em 1200 x 630, para a prévia do link no WhatsApp.
-    const vpPrevia = primeira.getViewport({ scale: 1200 / base.width });
-    canvas.width = 1200;
-    canvas.height = 630;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, 1200, 630);
-    await primeira.render({ canvasContext: ctx, viewport: vpPrevia }).promise;
-    const previa = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.8));
     canvas.width = 0;
+    // Recorte da capa em 1200 x 630, para a prévia do link no WhatsApp: o enquadramento padrão ou o alto da página.
+    const previa = await imagemDoLink(primeira, quadroAutomatico(primeira, cfg), 0.8);
     return { textos, capa, previa, sugestao, paginas: pdf.numPages };
   } finally {
     await pdf.destroy();
